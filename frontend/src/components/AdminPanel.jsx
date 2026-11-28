@@ -480,6 +480,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
               <thead>
                 <tr className="border-b border-gray-200/80 text-gray-500 uppercase tracking-wider text-[10px]">
                   <th className="py-3 px-3">Lead / Company</th>
+                  <th className="py-3 px-3">Role</th>
                   <th className="py-3 px-3">Contact</th>
                   <th className="py-3 px-3">OTP Status</th>
                   <th className="py-3 px-3">Business Type</th>
@@ -495,11 +496,23 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                     !searchQuery ||
                     item.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                     item.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+                    item.role?.toLowerCase().includes(searchQuery.toLowerCase()) ||
                     item.country?.toLowerCase().includes(searchQuery.toLowerCase())
                   )
                   .map(item => (
                     <tr key={item._id} className="hover:bg-gray-50/60 transition-colors">
                       <td className="py-3 px-3 font-bold text-gray-900">{item.name}</td>
+                      <td className="py-3 px-3">
+                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                          item.role === 'Founder'
+                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                            : item.role === 'CA'
+                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                            : 'bg-gray-100 text-gray-700 border border-gray-200'
+                        }`}>
+                          {item.role || 'User'}
+                        </span>
+                      </td>
                       <td className="py-3 px-3">
                         <div className="space-y-0.5">
                           {item.email && (

@@ -10,10 +10,10 @@ import {
 import { apiFetch } from '../utils';
 
 const BUSINESS_TYPES = [
-  { id: 'SaaS', label: 'SaaS & Digital IP', icon: Laptop, desc: 'Software subscriptions, APIs, Cloud & IP licensing' },
-  { id: 'Agency', label: 'Agency & IT Services', icon: Building2, desc: 'Custom software, design, DevOps & tech consulting' },
-  { id: 'Freelancer', label: 'Freelancer / Contractor', icon: Briefcase, desc: 'Direct international client billing & remote contracts' },
-  { id: 'Export', label: 'Export & B2B Services', icon: Globe, desc: 'Cross-border trading, logistics & corporate services' },
+  { id: 'SaaS', label: 'SaaS & Digital IP', icon: Laptop},
+  { id: 'Agency', label: 'Agency & IT Services', icon: Building2},
+  { id: 'Freelancer', label: 'Freelancer / Contractor', icon: Briefcase},
+  { id: 'Export', label: 'Export & B2B Services', icon: Globe},
 ];
 
 const BILLING_RANGES = [
@@ -25,14 +25,70 @@ const BILLING_RANGES = [
 
 const COUNTRIES_LIST = [
   { name: 'India', flag: '🇮🇳' },
-  { name: 'United States', flag: '🇺🇸' },
+  { name: 'USA', flag: '🇺🇸' },
+  { name: 'UK', flag: '🇬🇧' },
+  { name: 'UAE', flag: '🇦🇪' },
   { name: 'Singapore', flag: '🇸🇬' },
-  { name: 'United Arab Emirates', flag: '🇦🇪' },
-  { name: 'United Kingdom', flag: '🇬🇧' },
-  { name: 'Canada', flag: '🇨🇦' },
-  { name: 'Germany', flag: '🇩🇪' },
   { name: 'Australia', flag: '🇦🇺' },
+  { name: 'EU', flag: '🇪🇺' },
+  { name: 'Others', flag: '🌐' },
 ];
+
+const CLIENT_COUNTRIES = [
+  { id: 'USA', label: 'USA', flag: '🇺🇸' },
+  { id: 'UK', label: 'UK', flag: '🇬🇧' },
+  { id: 'UAE', label: 'UAE', flag: '🇦🇪' },
+  { id: 'Singapore', label: 'Singapore', flag: '🇸🇬' },
+  { id: 'Australia', label: 'Australia', flag: '🇦🇺' },
+  { id: 'EU', label: 'EU', flag: '🇪🇺' },
+  { id: 'Others', label: 'Others', flag: '🌐' },
+];
+
+const FLOW_DIRECTIONS = [
+  { id: 'I receive money from abroad', label: 'I receive money from abroad', desc: 'Inbound payments from foreign clients' },
+  { id: 'I pay money abroad', label: 'I pay money abroad', desc: 'Outbound remittances to foreign vendors' },
+  { id: 'Both', label: 'Both', desc: 'Inbound & outbound cross-border flows' },
+];
+
+const SERVICE_TYPES = [
+  'Software / SaaS',
+  'Agency Services',
+  'Freelancing / Consulting',
+  'Export of Goods',
+  'Royalty / License',
+  'Others',
+];
+
+const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'SGD', 'INR', 'Others'];
+
+const ANNUAL_VOLUMES = [
+  { id: '< $10k', label: '< $10k', desc: 'Early stage / occasional' },
+  { id: '$10k-$50k', label: '$10k – $50k', desc: 'Growing cross-border' },
+  { id: '$50k-$100k', label: '$50k – $100k', desc: 'Scaling global revenue' },
+  { id: '$100k+', label: '$100k+', desc: 'High-volume / HoldCo ready' },
+];
+
+function computeLocalCorridors(residenceCountry, clientCountries, flowDirection) {
+  const res = (residenceCountry || 'India').trim() || 'India';
+  const clients = Array.isArray(clientCountries) && clientCountries.length > 0 ? clientCountries : ['USA'];
+  const corridors = [];
+  const dtaaSet = new Set();
+
+  for (const client of clients) {
+    if (flowDirection === 'Both') {
+      corridors.push(`${res} -> ${client}`);
+      corridors.push(`${client} -> ${res}`);
+    } else {
+      corridors.push(`${res} -> ${client}`);
+    }
+    dtaaSet.add(`${res}-${client} DTAA`);
+  }
+
+  return {
+    mapped_corridors: [...new Set(corridors)],
+    tracked_message: `For you, we will track: ${Array.from(dtaaSet).join(', ')}`,
+  };
+}
 
 export default function OnboardingPage({ onNavigateTab, showToast, user }) {
   const formRef = useRef(null);
@@ -45,18 +101,32 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
         name: saved.name || user?.name || '',
         email: saved.email || user?.email || '',
         phone: saved.phone || '',
+        role: saved.role || 'User',
         country: saved.country || 'India',
         businessType: saved.businessType || 'SaaS',
         monthlyBilling: saved.monthlyBilling || '₹5L - ₹20 Lakhs',
+        residenceCountry: saved.residenceCountry || saved.country || 'India',
+        clientCountries: Array.isArray(saved.clientCountries) ? saved.clientCountries : ['USA'],
+        flowDirection: saved.flowDirection || 'I receive money from abroad',
+        serviceType: saved.serviceType || 'Software / SaaS',
+        primaryCurrency: saved.primaryCurrency || 'USD',
+        annualVolume: saved.annualVolume || '$10k-$50k',
       };
     } catch {
       return {
         name: user?.name || '',
         email: user?.email || '',
         phone: '',
+        role: 'User',
         country: 'India',
         businessType: 'SaaS',
         monthlyBilling: '₹5L - ₹20 Lakhs',
+        residenceCountry: 'India',
+        clientCountries: ['USA'],
+        flowDirection: 'I receive money from abroad',
+        serviceType: 'Software / SaaS',
+        primaryCurrency: 'USD',
+        annualVolume: '$10k-$50k',
       };
     }
   });
@@ -64,6 +134,17 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
   const [submitting, setSubmitting] = useState(false);
   const [completed, setCompleted] = useState(() => {
     return localStorage.getItem('taxglobe_onboarded') === 'true';
+  });
+  const [mappedCorridors, setMappedCorridors] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('taxglobe_mapped_corridors') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const [trackedMessage, setTrackedMessage] = useState(() => {
+    return localStorage.getItem('taxglobe_tracked_message') || '';
   });
 
   // OTP states
@@ -153,8 +234,19 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
     }
   }
 
+  // Toggle client country multi-select
+  function toggleClientCountry(countryId) {
+    setForm(f => {
+      const exists = f.clientCountries.includes(countryId);
+      const next = exists
+        ? f.clientCountries.filter(c => c !== countryId)
+        : [...f.clientCountries, countryId];
+      return { ...f, clientCountries: next };
+    });
+  }
+
   // Submit onboarding
-  async function handleSubmit() {
+  async function handleSubmit(skipStep3 = false) {
     if (!form.name.trim()) {
       showToast?.('Please enter your name / company name', 'error');
       setStep(1);
@@ -176,20 +268,56 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
       return;
     }
 
+    const finalResidence = (form.residenceCountry || 'India').trim() || 'India';
+    let finalClients = form.clientCountries;
+
+    if (!skipStep3 && (!Array.isArray(finalClients) || finalClients.length === 0)) {
+      showToast?.('Please select at least 1 Client Country (or click Skip to use India -> USA)', 'error');
+      return;
+    }
+
+    if (skipStep3 || !Array.isArray(finalClients) || finalClients.length === 0) {
+      finalClients = ['USA'];
+      setForm(f => ({ ...f, residenceCountry: finalResidence, clientCountries: ['USA'] }));
+    }
+
+    const payload = {
+      ...form,
+      residenceCountry: finalResidence,
+      clientCountries: finalClients,
+      country: finalResidence,
+      emailVerified: otpVerified,
+    };
+
+    const localResult = computeLocalCorridors(finalResidence, finalClients, form.flowDirection);
+
     setSubmitting(true);
     try {
       const res = await apiFetch('/api/onboarding', {
         method: 'POST',
-        body: JSON.stringify({ ...form, emailVerified: otpVerified }),
+        body: JSON.stringify(payload),
       });
+
+      const finalCorridors = res.mapped_corridors || localResult.mapped_corridors;
+      const finalTrackedMsg = res.tracked_message || localResult.tracked_message;
+
+      setMappedCorridors(finalCorridors);
+      setTrackedMessage(finalTrackedMsg);
+      localStorage.setItem('taxglobe_mapped_corridors', JSON.stringify(finalCorridors));
+      localStorage.setItem('taxglobe_tracked_message', finalTrackedMsg);
 
       if (res.success || res.data) {
         setCompleted(true);
         localStorage.setItem('taxglobe_onboarded', 'true');
-        localStorage.setItem('taxglobe_onboarded_profile', JSON.stringify(form));
-        showToast?.('Onboarding profile saved successfully! 🎉', 'success');
+        localStorage.setItem('taxglobe_onboarded_profile', JSON.stringify({ ...payload, mapped_corridors: finalCorridors }));
+        showToast?.(finalTrackedMsg, 'success');
       }
     } catch (err) {
+      setMappedCorridors(localResult.mapped_corridors);
+      setTrackedMessage(localResult.tracked_message);
+      localStorage.setItem('taxglobe_mapped_corridors', JSON.stringify(localResult.mapped_corridors));
+      localStorage.setItem('taxglobe_tracked_message', localResult.tracked_message);
+      localStorage.setItem('taxglobe_onboarded_profile', JSON.stringify({ ...payload, mapped_corridors: localResult.mapped_corridors }));
       showToast?.(`Submission notice: ${err.message}`, 'error');
       setCompleted(true);
     } finally {
@@ -597,19 +725,19 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                       <span className="text-[10px] sm:text-xs font-semibold text-gray-500">
                         {step === 1 && 'Entity (OTP)'}
                         {step === 2 && 'Category'}
-                        {step === 3 && 'Billing'}
+                        {step === 3 && 'Cross-Border Details'}
                       </span>
                     </div>
 
                     <h3 className="text-lg sm:text-2xl font-extrabold text-gray-900 leading-snug">
                       {step === 1 && 'Step 1: Contact Details & Email OTP Verification'}
                       {step === 2 && 'Step 2: What is your primary business model?'}
-                      {step === 3 && 'Step 3: What is your monthly cross-border volume?'}
+                      {step === 3 && 'Step 3: Cross-Border Business Details'}
                     </h3>
                     <p className="text-xs text-gray-500 mt-1">
                       {step === 1 && 'Bina OTP verify kiye aage nahi badh sakte. Details are encrypted.'}
                       {step === 2 && 'Different business models qualify for specific DTAA exemptions (Royalties vs FTS vs Services).'}
-                      {step === 3 && 'We compute your exact withholding tax savings potential based on your billing volume.'}
+                      {step === 3 && 'Map your residence and client countries so we can track your relevant DTAA tax treaty corridors.'}
                     </p>
 
                     {/* Progress bar */}
@@ -741,6 +869,22 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                         />
                       </div>
 
+                      {/* Role Selection */}
+                      <div>
+                        <label className="label-sm flex items-center gap-1.5">
+                          <Users className="w-3.5 h-3.5 text-gray-500" /> Your Role *
+                        </label>
+                        <select
+                          className="input-field py-2.5 sm:py-3 text-sm"
+                          value={form.role}
+                          onChange={e => setForm(f => ({ ...f, role: e.target.value }))}
+                        >
+                          <option value="Founder">🏢 Founder</option>
+                          <option value="CA">📋 CA (Chartered Accountant)</option>
+                          <option value="User">👤 User</option>
+                        </select>
+                      </div>
+
                       {/* Jurisdiction */}
                       <div>
                         <label className="label-sm">Primary Base Jurisdiction</label>
@@ -801,37 +945,174 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                     </div>
                   )}
 
-                  {/* STEP 3: Monthly Billing */}
+                  {/* STEP 3: Cross-Border Business Details */}
                   {step === 3 && (
-                    <div className="space-y-2.5 sm:space-y-3">
-                      {BILLING_RANGES.map(r => {
-                        const isSelected = form.monthlyBilling === r.id;
-                        return (
-                          <button
-                            key={r.id}
-                            type="button"
-                            onClick={() => setForm(f => ({ ...f, monthlyBilling: r.id }))}
-                            className={`w-full p-3.5 sm:p-5 rounded-2xl text-left border transition-all flex items-center justify-between ${
-                              isSelected
-                                ? 'bg-emerald-50/80 border-emerald-500 shadow-md ring-2 ring-emerald-300'
-                                : 'bg-white/70 border-gray-200 hover:border-gray-300 hover:bg-white'
-                            }`}
+                    <div className="space-y-5">
+                      {/* 1. Country of Residence / Business Registration */}
+                      <div>
+                        <label className="label-sm flex items-center gap-1.5">
+                          <Globe className="w-3.5 h-3.5 text-emerald-600" /> Country of Residence / Business Registration *
+                        </label>
+                        <select
+                          className="input-field py-2.5 sm:py-3 text-sm"
+                          value={form.residenceCountry}
+                          onChange={e => setForm(f => ({ ...f, residenceCountry: e.target.value, country: e.target.value }))}
+                        >
+                          {COUNTRIES_LIST.map(c => (
+                            <option key={c.name} value={c.name}>
+                              {c.flag} {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {/* 2. Where are your clients / payers located? (Multi-select) */}
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label className="label-sm mb-0">Where are your clients / payers located? *</label>
+                          <span className="text-[11px] text-gray-500">Multi-select ({form.clientCountries.length} selected)</span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {CLIENT_COUNTRIES.map(c => {
+                            const selected = form.clientCountries.includes(c.id);
+                            return (
+                              <button
+                                key={c.id}
+                                type="button"
+                                onClick={() => toggleClientCountry(c.id)}
+                                className={`px-3 py-2.5 rounded-xl border text-xs font-semibold flex items-center justify-between transition-all ${
+                                  selected
+                                    ? 'bg-emerald-50 border-emerald-500 text-emerald-800 shadow-xs ring-1 ring-emerald-300'
+                                    : 'bg-white/70 border-gray-200 text-gray-700 hover:border-gray-300 hover:bg-white'
+                                }`}
+                              >
+                                <span className="flex items-center gap-1.5">
+                                  <span>{c.flag}</span>
+                                  <span>{c.label}</span>
+                                </span>
+                                {selected && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {form.clientCountries.length === 0 && (
+                          <p className="text-[11px] text-amber-600 mt-1.5">
+                            Select at least 1 client country, or click Skip to use default corridor (India → USA).
+                          </p>
+                        )}
+                      </div>
+
+                      {/* 3. Direction of Flow */}
+                      <div>
+                        <label className="label-sm">Direction of Flow</label>
+                        <div className="grid sm:grid-cols-3 gap-2.5">
+                          {FLOW_DIRECTIONS.map(flow => {
+                            const selected = form.flowDirection === flow.id;
+                            return (
+                              <button
+                                key={flow.id}
+                                type="button"
+                                onClick={() => setForm(f => ({ ...f, flowDirection: flow.id }))}
+                                className={`p-3 rounded-xl border text-left transition-all ${
+                                  selected
+                                    ? 'bg-emerald-50/90 border-emerald-500 ring-1 ring-emerald-300 shadow-xs'
+                                    : 'bg-white/70 border-gray-200 hover:border-gray-300 hover:bg-white'
+                                }`}
+                              >
+                                <div className="text-xs font-bold text-gray-900 flex items-center justify-between gap-1">
+                                  <span>{flow.label}</span>
+                                  {selected && <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />}
+                                </div>
+                                <div className="text-[10px] text-gray-500 mt-0.5">{flow.desc}</div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* 4. Type of Service / Payment & 5. Primary Currency */}
+                      <div className="grid sm:grid-cols-2 gap-4">
+                        <div>
+                          <label className="label-sm">Type of Service / Payment</label>
+                          <select
+                            className="input-field py-2.5 text-sm"
+                            value={form.serviceType}
+                            onChange={e => setForm(f => ({ ...f, serviceType: e.target.value, businessType: e.target.value }))}
                           >
-                            <div>
-                              <div className="font-bold text-sm sm:text-base text-gray-900 flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                <span>{r.label}</span>
-                                <span className="text-xs font-normal text-gray-500">({r.annual})</span>
-                              </div>
-                              <div className="text-xs text-emerald-700 font-medium mt-0.5 sm:mt-1">{r.highlight}</div>
-                            </div>
-                            <div className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full border flex items-center justify-center shrink-0 ml-2 ${
-                              isSelected ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-gray-300'
-                            }`}>
-                              {isSelected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                            </div>
-                          </button>
-                        );
-                      })}
+                            {SERVICE_TYPES.map(st => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="label-sm">Primary Currency of Transactions</label>
+                          <div className="flex flex-wrap gap-1.5">
+                            {CURRENCIES.map(curr => {
+                              const selected = form.primaryCurrency === curr;
+                              return (
+                                <button
+                                  key={curr}
+                                  type="button"
+                                  onClick={() => setForm(f => ({ ...f, primaryCurrency: curr }))}
+                                  className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                                    selected
+                                      ? 'bg-emerald-600 border-emerald-600 text-white shadow-xs'
+                                      : 'bg-white/70 border-gray-200 text-gray-700 hover:border-gray-300'
+                                  }`}
+                                >
+                                  {curr}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* 6. Approx Annual Cross-Border Volume */}
+                      <div>
+                        <label className="label-sm">Approx Annual Cross-Border Volume</label>
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                          {ANNUAL_VOLUMES.map(vol => {
+                            const selected = form.annualVolume === vol.id;
+                            return (
+                              <button
+                                key={vol.id}
+                                type="button"
+                                onClick={() => setForm(f => ({ ...f, annualVolume: vol.id, monthlyBilling: vol.id }))}
+                                className={`p-3 rounded-xl border text-left transition-all ${
+                                  selected
+                                    ? 'bg-emerald-50/90 border-emerald-500 ring-1 ring-emerald-300 shadow-xs'
+                                    : 'bg-white/70 border-gray-200 hover:border-gray-300 hover:bg-white'
+                                }`}
+                              >
+                                <div className="text-xs font-extrabold text-gray-900">{vol.label}</div>
+                                <div className="text-[10px] text-gray-500 mt-0.5">{vol.desc}</div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Live Corridor Preview */}
+                      <div className="bg-emerald-50/70 border border-emerald-200 rounded-2xl p-4 space-y-2">
+                        <div className="text-[11px] font-bold text-emerald-800 uppercase tracking-wide flex items-center gap-1.5">
+                          <Sparkles className="w-3.5 h-3.5 text-emerald-600" /> Live DTAA Corridor Mapping Preview
+                        </div>
+                        <p className="text-xs font-semibold text-emerald-950">
+                          {computeLocalCorridors(form.residenceCountry, form.clientCountries, form.flowDirection).tracked_message}
+                        </p>
+                        <div className="flex flex-wrap gap-1.5 pt-1">
+                          {computeLocalCorridors(form.residenceCountry, form.clientCountries, form.flowDirection).mapped_corridors.map(cor => (
+                            <span
+                              key={cor}
+                              className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-white border border-emerald-200 text-emerald-700"
+                            >
+                              {cor}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
                     </div>
                   )}
 
@@ -859,20 +1140,31 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                         Continue <ArrowRight className="w-4 h-4" />
                       </button>
                     ) : (
-                      <button
-                        type="button"
-                        disabled={submitting}
-                        onClick={handleSubmit}
-                        className="btn-primary text-xs sm:text-sm py-2.5 px-6 sm:py-3 sm:px-8 flex items-center gap-2 shadow-lg"
-                      >
-                        {submitting ? (
-                          <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                        ) : (
-                          <>
-                            <Sparkles className="w-4 h-4" /> Save Onboarding
-                          </>
-                        )}
-                      </button>
+                      <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleSubmit(true)}
+                          className="btn-secondary text-xs sm:text-sm py-2.5 px-4 flex items-center gap-1.5"
+                          title="Skip and use default India -> USA corridor"
+                        >
+                          Skip (India → USA)
+                        </button>
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleSubmit(false)}
+                          className="btn-primary text-xs sm:text-sm py-2.5 px-6 sm:py-3 sm:px-8 flex items-center gap-2 shadow-lg"
+                        >
+                          {submitting ? (
+                            <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                          ) : (
+                            <>
+                              <Sparkles className="w-4 h-4" /> Save Onboarding
+                            </>
+                          )}
+                        </button>
+                      </div>
                     )}
                   </div>
                 </>
@@ -891,20 +1183,33 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                     Welcome to TaxGlobe, {form.name}!
                   </h3>
                   <p className="text-xs sm:text-sm text-gray-600 max-w-lg mx-auto mb-5 sm:mb-6 leading-relaxed">
-                    Your cross-border profile for <strong>{form.businessType}</strong> in <strong>{form.country}</strong> billing <strong>{form.monthlyBilling}</strong> has been saved and mapped to our DTAA optimization engine.
+                    Your cross-border profile for <strong>{form.serviceType || form.businessType}</strong> in <strong>{form.residenceCountry || form.country}</strong> ({form.primaryCurrency || 'USD'}, <strong>{form.annualVolume || form.monthlyBilling}</strong>) has been saved and mapped to our DTAA optimization engine.
                   </p>
 
-                  {/* Benefit Card */}
-                  <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl sm:rounded-3xl p-4 sm:p-7 mb-6 sm:mb-8 text-left space-y-2 sm:space-y-3 shadow-inner">
+                  {/* Tracked Corridors Card */}
+                  <div className="bg-gradient-to-br from-emerald-50 to-teal-50 border border-emerald-200 rounded-2xl sm:rounded-3xl p-4 sm:p-7 mb-6 sm:mb-8 text-left space-y-3 shadow-inner">
                     <div className="text-[11px] sm:text-xs font-bold text-emerald-800 uppercase tracking-wide flex items-center gap-1.5">
-                      <Award className="w-4 h-4 text-emerald-600 shrink-0" /> Personalized DTAA Tax Benefit Assessment
+                      <Award className="w-4 h-4 text-emerald-600 shrink-0" /> Mapped Tax Treaty Corridors
                     </div>
-                    <p className="text-xs sm:text-sm text-gray-700 leading-relaxed">
-                      Under bilateral treaties with the United States, Singapore, UAE and the UK, your <strong>{form.businessType}</strong> revenues qualify for domestic withholding reduction from <strong>20%–30% down to 0%–10%</strong> using valid TRC and Form 10F filings.
+                    <p className="text-sm sm:text-base font-extrabold text-emerald-950 leading-relaxed">
+                      {trackedMessage || computeLocalCorridors(form.residenceCountry, form.clientCountries, form.flowDirection).tracked_message}
                     </p>
+                    <div className="flex flex-wrap gap-2">
+                      {(mappedCorridors.length > 0
+                        ? mappedCorridors
+                        : computeLocalCorridors(form.residenceCountry, form.clientCountries, form.flowDirection).mapped_corridors
+                      ).map(cor => (
+                        <span
+                          key={cor}
+                          className="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-white border border-emerald-200 text-emerald-700 shadow-2xs"
+                        >
+                          {cor}
+                        </span>
+                      ))}
+                    </div>
                     <div className="pt-2 sm:pt-3 border-t border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-xs text-gray-600">
-                      <span>Estimated Annual WHT Savings Potential:</span>
-                      <span className="font-black text-emerald-700 text-sm sm:text-lg">₹6.0 Lakhs – ₹18.0 Lakhs / yr</span>
+                      <span>Flow Direction: <strong>{form.flowDirection}</strong></span>
+                      <span className="font-bold text-emerald-700">DTAA Module Ready</span>
                     </div>
                   </div>
 
