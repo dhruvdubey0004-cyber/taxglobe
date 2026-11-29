@@ -8,11 +8,74 @@ const Onboarding = require('../models/onboarding');
 const OTP = require('../models/otp');
 const Treaty = require('../models/treaty');
 const Simulation = require('../models/simulation');
+const ServicePricing = require('../models/servicePricing');
+const Corridor = require('../models/corridor');
+const CalculatorRules = require('../models/calculatorRules');
 
 // Helper – allow only admin users
 function requireAdmin(req, res, next) {
   if (req.user && req.user.role === 'Admin') return next();
   return res.status(403).json({ success: false, message: 'Admin only' });
+}
+
+// ── SEED helper: seed default services if none exist ──────────────
+async function seedDefaultServices() {
+  const count = await ServicePricing.countDocuments();
+  if (count > 0) return;
+  await ServicePricing.insertMany([
+    {
+      code: 'SRV-01',
+      name: 'Pro SaaS - Subscription',
+      price: '₹4,999',
+      priceSuffix: 'starting',
+      description: 'Complete cross-border tax intelligence engine for SaaS founders, digital exports & IT agencies.',
+      features: ['DTAA Treaty Checker', 'WHT Calculator', 'Corridor Explorer', 'Treaty Rules Access'],
+      ctaText: 'Start Subscription',
+      badge: 'MOST POPULAR',
+      badgeColor: 'emerald',
+      status: 'Active',
+      sortOrder: 1,
+    },
+    {
+      code: 'SRV-02',
+      name: 'Statutory Filing Kits',
+      price: '₹25,000',
+      priceSuffix: 'per filing kit',
+      description: 'CA-certified statutory tax filing packages for zero-withholding remittance and RBI compliance.',
+      features: ['TRC Assistance', 'Form 15CA/CB', 'Form 10F', 'Compliance Documents'],
+      ctaText: 'Buy Filing Kit',
+      badge: '',
+      badgeColor: 'emerald',
+      status: 'Active',
+      sortOrder: 2,
+    },
+    {
+      code: 'SRV-03',
+      name: 'Turnkey HoldCo Setup',
+      price: '₹2,50,000',
+      priceSuffix: 'all-inclusive setup',
+      description: 'End-to-end offshore holding company incorporation and global multi-tier tax optimization.',
+      features: ['Singapore / Dubai / US Company Formation', 'Bank Account Opening', 'Full Setup in 14 days', '1-Year Support'],
+      ctaText: 'Book Free Consultation',
+      badge: 'PREMIUM',
+      badgeColor: 'purple',
+      status: 'Active',
+      sortOrder: 3,
+    },
+  ]);
+}
+
+// ── SEED helper: seed default corridors if none exist ─────────────
+async function seedDefaultCorridors() {
+  const count = await Corridor.countDocuments();
+  if (count > 0) return;
+  await Corridor.insertMany([
+    { fromCountry: 'India', toCountry: 'USA', whtRate: '30%', dtaaRate: '15%', status: 'Active' },
+    { fromCountry: 'India', toCountry: 'UK', whtRate: '20%', dtaaRate: '15%', status: 'Active' },
+    { fromCountry: 'India', toCountry: 'Singapore', whtRate: '15%', dtaaRate: '10%', status: 'Active' },
+    { fromCountry: 'India', toCountry: 'UAE', whtRate: '20%', dtaaRate: '0%', status: 'Active' },
+    { fromCountry: 'India', toCountry: 'Australia', whtRate: '15%', dtaaRate: '15%', status: 'Active' },
+  ]);
 }
 
 // ── OVERALL STATS ────────────────────────────────────────────────
@@ -124,6 +187,26 @@ router.delete('/onboarding/:id', auth, requireAdmin, async (req, res) => {
   res.json({ success: true, message: 'Onboarding entry removed' });
 });
 
+// PATCH /api/admin/onboarding/:id — update status and notes (for service leads)
+router.patch('/onboarding/:id', auth, requireAdmin, async (req, res) => {
+  try {
+    const { status, notes } = req.body;
+    const updateFields = {};
+    if (status !== undefined) updateFields.status = status;
+    if (notes !== undefined) updateFields.notes = notes;
+
+    const updated = await Onboarding.findByIdAndUpdate(
+      req.params.id,
+      { $set: updateFields },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ success: false, message: 'Entry not found' });
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // ── OTP LOGS (debug / audit) ───────────────────────────────────────
 router.get('/otps', auth, requireAdmin, async (req, res) => {
   const otps = await OTP.find().sort({ createdAt: -1 });
@@ -190,6 +273,154 @@ router.get('/simulations', auth, requireAdmin, async (req, res) => {
     };
   });
   res.json({ success: true, data: formatted });
+});
+
+// ── SERVICES & PRICING ────────────────────────────────────────────
+// Public read (no auth) so ServicesPage can fetch live prices
+router.get('/services', async (req, res) => {
+  try {
+    await seedDefaultServices();
+    const services = await ServicePricing.find({ status: 'Active' }).sort({ sortOrder: 1 });
+    res.json({ success: true, data: services });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Admin: list all (including inactive)
+router.get('/services/all', auth, requireAdmin, async (req, res) => {
+  try {
+    await seedDefaultServices();
+    const services = await ServicePricing.find().sort({ sortOrder: 1 });
+    res.json({ success: true, data: services });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/services', auth, requireAdmin, async (req, res) => {
+  try {
+    const { code, name, price, priceSuffix, description, features, ctaText, badge, badgeColor, status, sortOrder } = req.body;
+    if (!code || !name || !price) {
+      return res.status(400).json({ success: false, message: 'code, name and price are required' });
+    }
+    const existing = await ServicePricing.findOne({ code });
+    if (existing) return res.status(400).json({ success: false, message: 'Service code already exists' });
+
+    const svc = await ServicePricing.create({
+      code, name, price,
+      priceSuffix: priceSuffix || '',
+      description: description || '',
+      features: Array.isArray(features) ? features : [],
+      ctaText: ctaText || 'Get Started',
+      badge: badge || '',
+      badgeColor: badgeColor || 'emerald',
+      status: status || 'Active',
+      sortOrder: sortOrder || 0,
+    });
+    res.status(201).json({ success: true, data: svc });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.put('/services/:id', auth, requireAdmin, async (req, res) => {
+  try {
+    const { name, price, priceSuffix, description, features, ctaText, badge, badgeColor, status, sortOrder } = req.body;
+    const updated = await ServicePricing.findByIdAndUpdate(
+      req.params.id,
+      { $set: { name, price, priceSuffix, description, features, ctaText, badge, badgeColor, status, sortOrder, updatedAt: new Date() } },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ success: false, message: 'Service not found' });
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.delete('/services/:id', auth, requireAdmin, async (req, res) => {
+  await ServicePricing.findByIdAndDelete(req.params.id);
+  res.json({ success: true, message: 'Service removed' });
+});
+
+// ── CORRIDORS ─────────────────────────────────────────────────────
+router.get('/corridors', auth, requireAdmin, async (req, res) => {
+  try {
+    await seedDefaultCorridors();
+    const corridors = await Corridor.find().sort({ fromCountry: 1, toCountry: 1 });
+    res.json({ success: true, data: corridors });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/corridors', auth, requireAdmin, async (req, res) => {
+  try {
+    const { fromCountry, toCountry, whtRate, dtaaRate, notes, status } = req.body;
+    if (!fromCountry || !toCountry) {
+      return res.status(400).json({ success: false, message: 'fromCountry and toCountry are required' });
+    }
+    const c = await Corridor.create({ fromCountry, toCountry, whtRate: whtRate || '', dtaaRate: dtaaRate || '', notes: notes || '', status: status || 'Active' });
+    res.status(201).json({ success: true, data: c });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.put('/corridors/:id', auth, requireAdmin, async (req, res) => {
+  try {
+    const { fromCountry, toCountry, whtRate, dtaaRate, notes, status } = req.body;
+    const updated = await Corridor.findByIdAndUpdate(
+      req.params.id,
+      { $set: { fromCountry, toCountry, whtRate, dtaaRate, notes, status, updatedAt: new Date() } },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ success: false, message: 'Corridor not found' });
+    res.json({ success: true, data: updated });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.delete('/corridors/:id', auth, requireAdmin, async (req, res) => {
+  await Corridor.findByIdAndDelete(req.params.id);
+  res.json({ success: true, message: 'Corridor removed' });
+});
+
+// ── CALCULATOR RULES ──────────────────────────────────────────────
+// Public read so Calculator page can fetch live rules
+router.get('/calculator-rules', async (req, res) => {
+  try {
+    let rules = await CalculatorRules.findOne().sort({ updatedAt: -1 });
+    if (!rules) {
+      rules = await CalculatorRules.create({});
+    }
+    res.json({ success: true, data: rules });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.put('/calculator-rules', auth, requireAdmin, async (req, res) => {
+  try {
+    const { defaultWhtRate, dtaaRate, gstRate, notes } = req.body;
+    let rules = await CalculatorRules.findOne().sort({ updatedAt: -1 });
+    if (!rules) {
+      rules = await CalculatorRules.create({ defaultWhtRate, dtaaRate, gstRate, notes, updatedBy: req.user?.name || 'Admin' });
+    } else {
+      rules.defaultWhtRate = defaultWhtRate ?? rules.defaultWhtRate;
+      rules.dtaaRate = dtaaRate ?? rules.dtaaRate;
+      rules.gstRate = gstRate ?? rules.gstRate;
+      rules.notes = notes ?? rules.notes;
+      rules.updatedAt = new Date();
+      rules.updatedBy = req.user?.name || 'Admin';
+      await rules.save();
+    }
+    res.json({ success: true, data: rules });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 });
 
 module.exports = router;

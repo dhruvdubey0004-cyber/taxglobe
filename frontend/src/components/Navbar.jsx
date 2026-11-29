@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   Globe, Calculator, Layers, BookOpen, Map, LogOut,
   User, Menu, X, Wifi, WifiOff, Users, Sparkles, ChevronDown,
-  ShieldCheck, Lock
+  ShieldCheck, Lock, Briefcase
 } from 'lucide-react';
 
 export default function Navbar({
@@ -32,6 +32,7 @@ export default function Navbar({
 
   const tabs = [
     { id: 'onboarding', label: 'Onboarding', icon: Sparkles },
+    { id: 'services', label: 'Services', icon: Briefcase },
     { id: 'calculator', label: 'Calculator', icon: Calculator },
     { id: 'simulator', label: 'HoldCo Simulator', icon: Layers },
     { id: 'treaties', label: 'Treaty Rules', icon: BookOpen },
@@ -75,7 +76,7 @@ export default function Navbar({
                 <button
                   key={id}
                   onClick={() => setActiveTab(id)}
-                  className={`relative flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 whitespace-nowrap ${
+                  className={`relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 whitespace-nowrap ${
                     isActive
                       ? 'text-gray-900'
                       : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200/50'
@@ -180,6 +181,17 @@ export default function Navbar({
 
                         <button
                           onClick={() => {
+                            setActiveTab('services');
+                            setAuthDropdownOpen(false);
+                          }}
+                          className="w-full text-left px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50 flex items-center gap-2 transition-colors"
+                        >
+                          <Briefcase className="w-3.5 h-3.5 text-emerald-600" />
+                          Services Overview
+                        </button>
+
+                        <button
+                          onClick={() => {
                             setActiveTab('onboarding');
                             setAuthDropdownOpen(false);
                           }}
@@ -272,7 +284,7 @@ export default function Navbar({
               </div>
             )}
 
-            {/* Mobile / Tablet Menu Toggle (ALWAYS VISIBLE ON MOBILE) */}
+            {/* Mobile / Tablet Menu Toggle */}
             <button
               onClick={() => setMenuOpen(o => !o)}
               className="xl:hidden p-2 rounded-xl bg-gray-100/90 hover:bg-gray-200 text-gray-800 transition-colors shrink-0 flex items-center justify-center border border-gray-200/60"

@@ -102,6 +102,87 @@ router.post('/onboarding', auth, async (req, res) => {
   }
 });
 
+// POST /api/onboarding/enquiry - Service Enquiry from /services page
+router.post('/onboarding/enquiry', auth, async (req, res) => {
+  try {
+    const {
+      name,
+      email,
+      phone,
+      companyName,
+      serviceCode,
+      serviceName,
+      servicePrice,
+      monthlyCrossBorderIncome,
+      panNumber,
+      filingNeeded,
+      remittanceAmount,
+      businessType,
+      preferredJurisdiction,
+      annualTurnover,
+    } = req.body;
+
+    if (!name || !name.trim()) {
+      return res.status(400).json({ success: false, message: 'Full Name is required' });
+    }
+    if (!email || !email.trim()) {
+      return res.status(400).json({ success: false, message: 'Email address is required' });
+    }
+    if (!phone || !phone.trim()) {
+      return res.status(400).json({ success: false, message: 'Phone/WhatsApp number is required' });
+    }
+
+    let mapped_corridors = ['India -> USA'];
+    let clientCountries = ['USA'];
+    if (preferredJurisdiction) {
+      mapped_corridors = [`India -> ${preferredJurisdiction}`];
+      clientCountries = [preferredJurisdiction];
+    }
+
+    const newEnquiry = new Onboarding({
+      name: name.trim(),
+      email: email.trim().toLowerCase(),
+      phone: phone.trim(),
+      role: 'User',
+      emailVerified: false,
+      businessType: businessType || (serviceCode === 'SRV-01' ? 'Pro SaaS' : serviceCode === 'SRV-02' ? 'Statutory Filing' : 'HoldCo Setup'),
+      country: 'India',
+      residenceCountry: 'India',
+      clientCountries,
+      flowDirection: 'I receive money from abroad',
+      serviceType: serviceName || 'Service Enquiry',
+      annualVolume: annualTurnover || monthlyCrossBorderIncome || remittanceAmount || '',
+      monthlyBilling: annualTurnover || monthlyCrossBorderIncome || remittanceAmount || '',
+      mapped_corridors,
+      userId: req.user ? req.user.id : null,
+      
+      // Enquiry fields
+      isServiceEnquiry: true,
+      serviceCode: serviceCode || 'SRV-01',
+      serviceName: serviceName || 'Pro SaaS - Subscription',
+      servicePrice: servicePrice || '',
+      companyName: companyName ? companyName.trim() : '',
+      monthlyCrossBorderIncome: monthlyCrossBorderIncome || '',
+      panNumber: panNumber ? panNumber.trim().toUpperCase() : '',
+      filingNeeded: Array.isArray(filingNeeded) ? filingNeeded : (filingNeeded ? [filingNeeded] : []),
+      remittanceAmount: remittanceAmount || '',
+      preferredJurisdiction: preferredJurisdiction || '',
+      annualTurnover: annualTurnover || '',
+      status: 'Pending Callback'
+    });
+
+    const saved = await newEnquiry.save();
+
+    res.status(201).json({
+      success: true,
+      message: 'Thank you! Our team will contact you within 24 hours.',
+      data: saved
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 // GET /api/onboarding - Only Admin can view leads
 router.get('/onboarding', auth, async (req, res) => {
   try {

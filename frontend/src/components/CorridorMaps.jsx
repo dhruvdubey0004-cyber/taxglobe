@@ -1,91 +1,198 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Map, ArrowRight } from 'lucide-react';
+import { Map, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
+import { apiFetch } from '../utils';
 
-const corridors = [
+// Country flag lookup
+const FLAG_MAP = {
+  'India': '🇮🇳', 'IN': '🇮🇳',
+  'USA': '🇺🇸', 'US': '🇺🇸', 'United States': '🇺🇸',
+  'UK': '🇬🇧', 'GB': '🇬🇧', 'United Kingdom': '🇬🇧',
+  'UAE': '🇦🇪', 'AE': '🇦🇪',
+  'Singapore': '🇸🇬', 'SG': '🇸🇬',
+  'Australia': '🇦🇺', 'AU': '🇦🇺',
+  'EU': '🇪🇺', 'Germany': '🇩🇪', 'DE': '🇩🇪',
+  'Canada': '🇨🇦', 'CA': '🇨🇦',
+  'Japan': '🇯🇵', 'JP': '🇯🇵',
+  'Netherlands': '🇳🇱', 'NL': '🇳🇱',
+};
+
+function getFlag(country) {
+  if (!country) return '🌐';
+  return FLAG_MAP[country] || FLAG_MAP[country.trim()] || '🌐';
+}
+
+// Deterministic color palette for corridors by index
+const CARD_COLORS = [
+  { gradient: 'from-blue-400 to-indigo-500', bg: 'from-blue-50 to-indigo-50' },
+  { gradient: 'from-emerald-400 to-teal-500', bg: 'from-emerald-50 to-teal-50' },
+  { gradient: 'from-amber-400 to-orange-500', bg: 'from-amber-50 to-orange-50' },
+  { gradient: 'from-purple-400 to-pink-500', bg: 'from-purple-50 to-pink-50' },
+  { gradient: 'from-cyan-400 to-sky-500', bg: 'from-cyan-50 to-sky-50' },
+  { gradient: 'from-rose-400 to-red-500', bg: 'from-rose-50 to-red-50' },
+];
+
+// Static fallback data (shown if API fails)
+const STATIC_CORRIDORS = [
   {
-    from: 'IN 🇮🇳', to: 'US 🇺🇸', treaties: 5, avgSavings: '10–20%',
+    fromCountry: 'India', toCountry: 'USA',
+    whtRate: '30%', dtaaRate: '15%',
     highlight: 'Royalty & FTS at 10% WHT',
     tags: ['Royalty', 'Dividends', 'Interest', 'FTS', 'Capital Gains'],
-    color: 'from-blue-400 to-indigo-500',
-    bg: 'from-blue-50 to-indigo-50',
+    treaties: 5, avgSavings: '10–20%',
   },
   {
-    from: 'IN 🇮🇳', to: 'SG 🇸🇬', treaties: 5, avgSavings: '10–20%',
+    fromCountry: 'India', toCountry: 'Singapore',
+    whtRate: '15%', dtaaRate: '10%',
     highlight: 'Capital Gains exempt, 10% Royalty',
     tags: ['Royalty', 'FTS', 'Dividends', 'Interest', 'Capital Gains'],
-    color: 'from-emerald-400 to-teal-500',
-    bg: 'from-emerald-50 to-teal-50',
+    treaties: 5, avgSavings: '10–20%',
   },
   {
-    from: 'IN 🇮🇳', to: 'UAE 🇦🇪', treaties: 5, avgSavings: '0–20%',
+    fromCountry: 'India', toCountry: 'UAE',
+    whtRate: '20%', dtaaRate: '0%',
     highlight: '0% WHT on Royalties & Dividends',
     tags: ['Royalty', 'FTS', 'Dividends', 'Interest', 'Capital Gains'],
-    color: 'from-amber-400 to-orange-500',
-    bg: 'from-amber-50 to-orange-50',
+    treaties: 5, avgSavings: '0–20%',
   },
   {
-    from: 'IN 🇮🇳', to: 'UK 🇬🇧', treaties: 5, avgSavings: '10–20%',
+    fromCountry: 'India', toCountry: 'UK',
+    whtRate: '20%', dtaaRate: '15%',
     highlight: 'Capital Gains exempt, 15% Dividends',
     tags: ['Royalty', 'FTS', 'Dividends', 'Interest', 'Capital Gains'],
-    color: 'from-purple-400 to-pink-500',
-    bg: 'from-purple-50 to-pink-50',
+    treaties: 5, avgSavings: '10–20%',
   },
 ];
 
 export default function CorridorMaps() {
+  const [corridors, setCorridors] = useState(STATIC_CORRIDORS);
+  const [loading, setLoading] = useState(true);
+
+  async function fetchCorridors() {
+    setLoading(true);
+    try {
+      const res = await apiFetch('/api/admin/corridors');
+      if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
+        setCorridors(res.data);
+      }
+    } catch {
+      // Keep fallback silently
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchCorridors();
+  }, []);
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-6">
-        <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 flex items-center gap-3">
-          <span className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow">
-            <Map className="w-5 h-5 text-white" />
-          </span>
-          Tax Corridor Maps
-        </h2>
-        <p className="text-gray-500 mt-1">Explore tax-efficient corridors for cross-border structuring</p>
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex items-center justify-between">
+        <div>
+          <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 flex items-center gap-3">
+            <span className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow">
+              <Map className="w-5 h-5 text-white" />
+            </span>
+            Tax Corridor Maps
+          </h2>
+          <p className="text-gray-500 mt-1">Explore tax-efficient corridors for cross-border structuring</p>
+        </div>
+        <button
+          onClick={fetchCorridors}
+          disabled={loading}
+          className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl hover:bg-emerald-100 transition-colors"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
       </motion.div>
 
-      <div className="grid sm:grid-cols-2 gap-6">
-        {corridors.map((c, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: i * 0.1 }}
-            className={`glass rounded-3xl p-6 relative overflow-hidden glass-hover`}
-          >
-            <div className={`absolute top-0 right-0 w-40 h-40 bg-gradient-to-bl ${c.bg} rounded-full -translate-y-1/2 translate-x-1/2 opacity-60 pointer-events-none`} />
-            <div className="relative">
-              {/* Corridor header */}
-              <div className="flex items-center gap-3 mb-4">
-                <div className={`bg-gradient-to-r ${c.color} text-white text-sm font-bold px-4 py-2 rounded-xl flex items-center gap-2 shadow-md`}>
-                  {c.from} <ArrowRight className="w-3.5 h-3.5" /> {c.to}
-                </div>
-                <div className="glass-sm px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-600">
-                  {c.treaties} Treaties
-                </div>
-              </div>
+      {loading ? (
+        <div className="flex items-center justify-center py-20 gap-3 text-gray-400">
+          <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
+          <span className="text-sm font-medium">Loading corridors...</span>
+        </div>
+      ) : (
+        <div className="grid sm:grid-cols-2 gap-6">
+          {corridors.map((c, i) => {
+            const style = CARD_COLORS[i % CARD_COLORS.length];
+            const fromFlag = getFlag(c.fromCountry);
+            const toFlag = getFlag(c.toCountry);
+            const fromLabel = `${c.fromCountry} ${fromFlag}`;
+            const toLabel = `${c.toCountry} ${toFlag}`;
+            const whtNum = parseFloat(c.whtRate) || 0;
+            const dtaaNum = parseFloat(c.dtaaRate) || 0;
+            const saving = Math.max(0, whtNum - dtaaNum);
+            const tags = Array.isArray(c.tags) && c.tags.length > 0
+              ? c.tags
+              : ['Royalty', 'FTS', 'Dividends', 'Interest', 'Capital Gains'];
+            const highlight = c.highlight ||
+              `WHT: ${c.whtRate || 'N/A'} → DTAA: ${c.dtaaRate || 'N/A'}${saving > 0 ? ` (Save ${saving}%)` : ''}`;
+            const avgSavings = c.avgSavings || (saving > 0 ? `${saving}%` : `${dtaaNum}%`);
 
-              {/* Highlight */}
-              <div className={`bg-gradient-to-r ${c.bg} border border-white/60 rounded-2xl p-3 mb-4`}>
-                <p className="text-sm font-semibold text-gray-800">{c.highlight}</p>
-                <p className="text-xs text-gray-500 mt-0.5">Average savings: <span className="font-bold text-emerald-600">{c.avgSavings}</span></p>
-              </div>
+            return (
+              <motion.div
+                key={c._id || i}
+                initial={{ opacity: 0, y: 20 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.08 }}
+                className="glass rounded-3xl p-6 relative overflow-hidden glass-hover"
+              >
+                <div className={`absolute top-0 right-0 w-40 h-40 bg-gradient-to-bl ${style.bg} rounded-full -translate-y-1/2 translate-x-1/2 opacity-60 pointer-events-none`} />
+                <div className="relative">
+                  {/* Corridor header */}
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className={`bg-gradient-to-r ${style.gradient} text-white text-sm font-bold px-4 py-2 rounded-xl flex items-center gap-2 shadow-md`}>
+                      {fromLabel} <ArrowRight className="w-3.5 h-3.5" /> {toLabel}
+                    </div>
+                    <div className="glass-sm px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-600">
+                      {c.treaties || '5'} Treaties
+                    </div>
+                  </div>
 
-              {/* Income types */}
-              <div>
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Covered Income Types</p>
-                <div className="flex flex-wrap gap-2">
-                  {c.tags.map(t => (
-                    <span key={t} className="text-xs bg-white/80 border border-gray-200 text-gray-600 px-2.5 py-1 rounded-lg font-medium">{t}</span>
-                  ))}
+                  {/* Rate badges */}
+                  <div className="flex items-center gap-2 mb-3">
+                    <span className="text-xs font-bold bg-red-50 text-red-600 border border-red-100 px-2 py-0.5 rounded-lg">
+                      WHT: {c.whtRate || '—'}
+                    </span>
+                    <span className="text-gray-400 text-xs">→</span>
+                    <span className="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 px-2 py-0.5 rounded-lg">
+                      DTAA: {c.dtaaRate || '—'}
+                    </span>
+                    {saving > 0 && (
+                      <span className="text-xs font-black text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-lg">
+                        💰 Save {saving}%
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Highlight */}
+                  <div className={`bg-gradient-to-r ${style.bg} border border-white/60 rounded-2xl p-3 mb-4`}>
+                    <p className="text-sm font-semibold text-gray-800">{highlight}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">Average savings: <span className="font-bold text-emerald-600">{avgSavings}</span></p>
+                  </div>
+
+                  {/* Notes */}
+                  {c.notes && (
+                    <p className="text-xs text-gray-500 italic mb-3">{c.notes}</p>
+                  )}
+
+                  {/* Income types */}
+                  <div>
+                    <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Covered Income Types</p>
+                    <div className="flex flex-wrap gap-2">
+                      {tags.map(t => (
+                        <span key={t} className="text-xs bg-white/80 border border-gray-200 text-gray-600 px-2.5 py-1 rounded-lg font-medium">{t}</span>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-          </motion.div>
-        ))}
-      </div>
+              </motion.div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Info footer */}
       <motion.div

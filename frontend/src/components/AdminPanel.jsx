@@ -4,7 +4,9 @@ import {
   ShieldCheck, Users, FileText, KeyRound, Globe, Layers,
   Trash2, RefreshCw, Search, CheckCircle2, XCircle, AlertTriangle,
   Lock, TrendingUp, Filter, Phone, Mail, ChevronRight, Shield,
-  UserPlus, Plus, X, Loader2
+  UserPlus, Plus, X, Loader2, Eye, ArrowRight, ArrowLeftRight,
+  DollarSign, Sparkles, Building2, MapPin, Settings, Calculator,
+  Edit2, Save, PlusCircle, ArrowUpDown, StickyNote
 } from 'lucide-react';
 import { apiFetch, formatCurrency } from '../utils';
 
@@ -20,6 +22,35 @@ const COUNTRY_LOOKUP = {
   CA: { name: 'Canada', flag: '🇨🇦' },
   AU: { name: 'Australia', flag: '🇦🇺' },
 };
+
+const COUNTRY_FLAGS = {
+  'USA': '🇺🇸',
+  'United States': '🇺🇸',
+  'US': '🇺🇸',
+  'UK': '🇬🇧',
+  'United Kingdom': '🇬🇧',
+  'GB': '🇬🇧',
+  'UAE': '🇦🇪',
+  'AE': '🇦🇪',
+  'Singapore': '🇸🇬',
+  'SG': '🇸🇬',
+  'Australia': '🇦🇺',
+  'AU': '🇦🇺',
+  'EU': '🇪🇺',
+  'India': '🇮🇳',
+  'IN': '🇮🇳',
+  'Canada': '🇨🇦',
+  'CA': '🇨🇦',
+  'Germany': '🇩🇪',
+  'DE': '🇩🇪',
+  'Others': '🌐'
+};
+
+function getCountryFlag(nameOrCode) {
+  if (!nameOrCode) return '🌐';
+  const clean = String(nameOrCode).trim();
+  return COUNTRY_FLAGS[clean] || COUNTRY_FLAGS[clean.toUpperCase()] || '🌐';
+}
 
 function getCountryDetails(code) {
   if (!code) return { name: 'Global', flag: '🌐' };
@@ -38,6 +69,23 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
 
+  // ── NEW: Services, Corridors, Calculator Rules state ─────────────
+  const [servicesList, setServicesList] = useState([]);
+  const [showServiceModal, setShowServiceModal] = useState(false);
+  const [editingService, setEditingService] = useState(null);
+  const [serviceForm, setServiceForm] = useState({ code: '', name: '', price: '', priceSuffix: '', description: '', features: '', ctaText: '', badge: '', badgeColor: 'emerald', status: 'Active', sortOrder: 0 });
+  const [savingService, setSavingService] = useState(false);
+
+  const [corridorsList, setCorridorsList] = useState([]);
+  const [showCorridorModal, setShowCorridorModal] = useState(false);
+  const [editingCorridor, setEditingCorridor] = useState(null);
+  const [corridorForm, setCorridorForm] = useState({ fromCountry: '', toCountry: '', whtRate: '', dtaaRate: '', notes: '', status: 'Active' });
+  const [savingCorridor, setSavingCorridor] = useState(false);
+
+  const [calcRules, setCalcRules] = useState({ defaultWhtRate: 20, dtaaRate: 10, gstRate: 18, notes: '' });
+  const [calcRulesId, setCalcRulesId] = useState(null);
+  const [savingCalcRules, setSavingCalcRules] = useState(false);
+
   // Add User Modal State
   const [showAddUserModal, setShowAddUserModal] = useState(false);
   const [newUserForm, setNewUserForm] = useState({
@@ -47,6 +95,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
     role: 'User',
   });
   const [creatingUser, setCreatingUser] = useState(false);
+  const [selectedLead, setSelectedLead] = useState(null);
 
   const isAdmin = user && user.role === 'Admin';
 
@@ -57,13 +106,16 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
     }
     setLoading(true);
     try {
-      const [statsRes, usersRes, onbRes, otpsRes, treatiesRes, simsRes] = await Promise.allSettled([
+      const [statsRes, usersRes, onbRes, otpsRes, treatiesRes, simsRes, svcsRes, corrsRes, rulesRes] = await Promise.allSettled([
         apiFetch('/api/admin/stats'),
         apiFetch('/api/admin/users'),
         apiFetch('/api/admin/onboarding'),
         apiFetch('/api/admin/otps'),
         apiFetch('/api/admin/treaties'),
         apiFetch('/api/admin/simulations'),
+        apiFetch('/api/admin/services/all'),
+        apiFetch('/api/admin/corridors'),
+        apiFetch('/api/admin/calculator-rules'),
       ]);
 
       if (statsRes.status === 'fulfilled' && statsRes.value?.success) {
@@ -83,6 +135,17 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
       }
       if (simsRes.status === 'fulfilled' && simsRes.value?.data) {
         setSimulationList(simsRes.value.data);
+      }
+      if (svcsRes.status === 'fulfilled' && svcsRes.value?.data) {
+        setServicesList(svcsRes.value.data);
+      }
+      if (corrsRes.status === 'fulfilled' && corrsRes.value?.data) {
+        setCorridorsList(corrsRes.value.data);
+      }
+      if (rulesRes.status === 'fulfilled' && rulesRes.value?.data) {
+        const r = rulesRes.value.data;
+        setCalcRules({ defaultWhtRate: r.defaultWhtRate, dtaaRate: r.dtaaRate, gstRate: r.gstRate, notes: r.notes || '' });
+        setCalcRulesId(r._id);
       }
     } catch (err) {
       showToast?.(`Error loading admin data: ${err.message}`, 'error');
@@ -183,6 +246,133 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
     }
   }
 
+  // ── SERVICE PRICING handlers ──────────────────────────────────────
+  function openServiceModal(svc = null) {
+    if (svc) {
+      setEditingService(svc);
+      setServiceForm({
+        code: svc.code, name: svc.name, price: svc.price,
+        priceSuffix: svc.priceSuffix || '', description: svc.description || '',
+        features: Array.isArray(svc.features) ? svc.features.join('\n') : '',
+        ctaText: svc.ctaText || '', badge: svc.badge || '',
+        badgeColor: svc.badgeColor || 'emerald', status: svc.status || 'Active',
+        sortOrder: svc.sortOrder ?? 0,
+      });
+    } else {
+      setEditingService(null);
+      setServiceForm({ code: '', name: '', price: '', priceSuffix: '', description: '', features: '', ctaText: '', badge: '', badgeColor: 'emerald', status: 'Active', sortOrder: 0 });
+    }
+    setShowServiceModal(true);
+  }
+
+  async function handleSaveService(e) {
+    e.preventDefault();
+    setSavingService(true);
+    try {
+      const payload = {
+        ...serviceForm,
+        features: serviceForm.features.split('\n').map(f => f.trim()).filter(Boolean),
+        sortOrder: Number(serviceForm.sortOrder) || 0,
+      };
+      let res;
+      if (editingService) {
+        res = await apiFetch(`/api/admin/services/${editingService._id}`, { method: 'PUT', body: JSON.stringify(payload) });
+        if (res.success) setServicesList(prev => prev.map(s => s._id === editingService._id ? res.data : s));
+      } else {
+        res = await apiFetch('/api/admin/services', { method: 'POST', body: JSON.stringify(payload) });
+        if (res.success) setServicesList(prev => [...prev, res.data]);
+      }
+      showToast?.('Service saved!', 'success');
+      setShowServiceModal(false);
+    } catch (err) {
+      showToast?.(err.message || 'Save failed', 'error');
+    } finally {
+      setSavingService(false);
+    }
+  }
+
+  async function handleDeleteService(id) {
+    if (!window.confirm('Delete this service?')) return;
+    try {
+      await apiFetch(`/api/admin/services/${id}`, { method: 'DELETE' });
+      showToast?.('Service removed', 'success');
+      setServicesList(prev => prev.filter(s => s._id !== id));
+    } catch (err) {
+      showToast?.(`Delete failed: ${err.message}`, 'error');
+    }
+  }
+
+  // ── CORRIDOR handlers ─────────────────────────────────────────────
+  function openCorridorModal(c = null) {
+    if (c) {
+      setEditingCorridor(c);
+      setCorridorForm({ fromCountry: c.fromCountry, toCountry: c.toCountry, whtRate: c.whtRate || '', dtaaRate: c.dtaaRate || '', notes: c.notes || '', status: c.status || 'Active' });
+    } else {
+      setEditingCorridor(null);
+      setCorridorForm({ fromCountry: '', toCountry: '', whtRate: '', dtaaRate: '', notes: '', status: 'Active' });
+    }
+    setShowCorridorModal(true);
+  }
+
+  async function handleSaveCorridor(e) {
+    e.preventDefault();
+    setSavingCorridor(true);
+    try {
+      let res;
+      if (editingCorridor) {
+        res = await apiFetch(`/api/admin/corridors/${editingCorridor._id}`, { method: 'PUT', body: JSON.stringify(corridorForm) });
+        if (res.success) setCorridorsList(prev => prev.map(c => c._id === editingCorridor._id ? res.data : c));
+      } else {
+        res = await apiFetch('/api/admin/corridors', { method: 'POST', body: JSON.stringify(corridorForm) });
+        if (res.success) setCorridorsList(prev => [...prev, res.data]);
+      }
+      showToast?.('Corridor saved!', 'success');
+      setShowCorridorModal(false);
+    } catch (err) {
+      showToast?.(err.message || 'Save failed', 'error');
+    } finally {
+      setSavingCorridor(false);
+    }
+  }
+
+  async function handleDeleteCorridor(id) {
+    if (!window.confirm('Delete this corridor?')) return;
+    try {
+      await apiFetch(`/api/admin/corridors/${id}`, { method: 'DELETE' });
+      showToast?.('Corridor removed', 'success');
+      setCorridorsList(prev => prev.filter(c => c._id !== id));
+    } catch (err) {
+      showToast?.(`Delete failed: ${err.message}`, 'error');
+    }
+  }
+
+  // ── CALCULATOR RULES handler ──────────────────────────────────────
+  async function handleSaveCalcRules(e) {
+    e.preventDefault();
+    setSavingCalcRules(true);
+    try {
+      const res = await apiFetch('/api/admin/calculator-rules', { method: 'PUT', body: JSON.stringify(calcRules) });
+      if (res.success) showToast?.('Calculator rules updated!', 'success');
+    } catch (err) {
+      showToast?.(err.message || 'Save failed', 'error');
+    } finally {
+      setSavingCalcRules(false);
+    }
+  }
+
+  // ── SERVICE LEAD Status/Notes handler ────────────────────────────
+  async function handleUpdateLeadStatus(id, field, value) {
+    try {
+      const res = await apiFetch(`/api/admin/onboarding/${id}`, { method: 'PATCH', body: JSON.stringify({ [field]: value }) });
+      if (res.success) {
+        setOnboardingList(prev => prev.map(item => item._id === id ? { ...item, [field]: value } : item));
+        showToast?.(`Lead ${field} updated`, 'success');
+      }
+    } catch (err) {
+      showToast?.(`Update failed: ${err.message}`, 'error');
+    }
+  }
+
   // If not logged in as admin
   if (!user || user.role !== 'Admin') {
     return (
@@ -209,13 +399,20 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
     );
   }
 
+  const serviceLeadsList = onboardingList.filter(item => item.isServiceEnquiry || item.serviceCode);
+  const pureOnboardingList = onboardingList.filter(item => !item.isServiceEnquiry && !item.serviceCode);
+
   const navTabs = [
     { id: 'overview', label: 'Dashboard Overview', icon: TrendingUp },
     { id: 'users', label: `Users (${usersList.length})`, icon: Users },
-    { id: 'onboarding', label: `Onboarding Leads (${onboardingList.length})`, icon: FileText },
+    { id: 'onboarding', label: `Onboarding Leads (${pureOnboardingList.length})`, icon: FileText },
+    { id: 'service-leads', label: `Service Leads (${serviceLeadsList.length})`, icon: Sparkles },
     { id: 'otps', label: `OTP Audits (${otpList.length})`, icon: KeyRound },
     { id: 'treaties', label: `Treaties (${treatyList.length})`, icon: Globe },
     { id: 'simulations', label: `Simulations (${simulationList.length})`, icon: Layers },
+    { id: 'services-mgmt', label: `Services & Pricing (${servicesList.length})`, icon: DollarSign },
+    { id: 'corridors-mgmt', label: `Corridors (${corridorsList.length})`, icon: MapPin },
+    { id: 'calc-rules', label: 'Calculator Rules', icon: Calculator },
   ];
 
   return (
@@ -274,43 +471,52 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
       {activeSubTab === 'overview' && (
         <div className="space-y-6">
           {/* Key Metrics Grid */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            <div className="glass p-5 rounded-2xl border border-white/80 shadow-sm">
-              <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-3">
-                <Users className="w-5 h-5" />
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3.5">
+            <div className="glass p-4 rounded-2xl border border-white/80 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-2.5">
+                <Users className="w-4 h-4" />
               </div>
               <div className="text-2xl font-black text-gray-900">{usersList.length}</div>
-              <div className="text-xs font-semibold text-gray-500">Registered Accounts</div>
-              <div className="text-[11px] text-blue-600 font-medium mt-1">Founders, CAs & Admins</div>
+              <div className="text-xs font-semibold text-gray-500">Registered Users</div>
+              <div className="text-[10px] text-blue-600 font-medium mt-0.5">Founders, CAs & Admins</div>
             </div>
 
-            <div className="glass p-5 rounded-2xl border border-white/80 shadow-sm">
-              <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-3">
-                <FileText className="w-5 h-5" />
+            <div className="glass p-4 rounded-2xl border border-white/80 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center mb-2.5">
+                <FileText className="w-4 h-4" />
               </div>
-              <div className="text-2xl font-black text-gray-900">{onboardingList.length}</div>
-              <div className="text-xs font-semibold text-gray-500">Onboarding Submissions</div>
-              <div className="text-[11px] text-emerald-600 font-medium mt-1">
-                {onboardingList.filter(o => o.emailVerified).length} Verified with OTP
+              <div className="text-2xl font-black text-gray-900">{pureOnboardingList.length}</div>
+              <div className="text-xs font-semibold text-gray-500">Onboarding Profiles</div>
+              <div className="text-[10px] text-emerald-600 font-medium mt-0.5">
+                {pureOnboardingList.filter(o => o.emailVerified).length} Verified OTP
               </div>
             </div>
 
-            <div className="glass p-5 rounded-2xl border border-white/80 shadow-sm">
-              <div className="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center mb-3">
-                <Globe className="w-5 h-5" />
+            <div className="glass p-4 rounded-2xl border border-white/80 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center mb-2.5">
+                <Sparkles className="w-4 h-4" />
+              </div>
+              <div className="text-2xl font-black text-purple-900">{serviceLeadsList.length}</div>
+              <div className="text-xs font-semibold text-gray-500">Service Enquiries</div>
+              <div className="text-[10px] text-purple-600 font-medium mt-0.5">SRV-01, 02 & 03 Leads</div>
+            </div>
+
+            <div className="glass p-4 rounded-2xl border border-white/80 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center mb-2.5">
+                <Globe className="w-4 h-4" />
               </div>
               <div className="text-2xl font-black text-gray-900">{treatyList.length}</div>
-              <div className="text-xs font-semibold text-gray-500">DTAA Bilateral Treaties</div>
-              <div className="text-[11px] text-purple-600 font-medium mt-1">US, SG, UAE, UK, etc.</div>
+              <div className="text-xs font-semibold text-gray-500">DTAA Treaties</div>
+              <div className="text-[10px] text-teal-600 font-medium mt-0.5">US, SG, UAE, UK, etc.</div>
             </div>
 
-            <div className="glass p-5 rounded-2xl border border-white/80 shadow-sm">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-3">
-                <Layers className="w-5 h-5" />
+            <div className="glass p-4 rounded-2xl border border-white/80 shadow-xs">
+              <div className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-2.5">
+                <Layers className="w-4 h-4" />
               </div>
               <div className="text-2xl font-black text-gray-900">{simulationList.length}</div>
               <div className="text-xs font-semibold text-gray-500">Entity Simulations</div>
-              <div className="text-[11px] text-amber-600 font-medium mt-1">HoldCo & IP Structuring</div>
+              <div className="text-[10px] text-amber-600 font-medium mt-0.5">HoldCo & Structuring</div>
             </div>
           </div>
 
@@ -460,17 +666,24 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
         <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <h3 className="text-lg font-bold text-gray-900">Onboarding Submissions</h3>
-              <p className="text-xs text-gray-500">Every prospect who submitted cross-border tax onboarding setup.</p>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-gray-900">Onboarding Submissions</h3>
+                <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-emerald-200">
+                  Step 1, 2 & 3 Profile Captured
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Every prospect who submitted cross-border tax onboarding setup, including Step 3 corridor mappings.
+              </p>
             </div>
             <div className="relative">
               <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
-                placeholder="Search leads..."
+                placeholder="Search leads, corridors, countries..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="input-field pl-9 py-2 text-xs w-64"
+                className="input-field pl-9 py-2 text-xs w-72"
               />
             </div>
           </div>
@@ -483,87 +696,755 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   <th className="py-3 px-3">Role</th>
                   <th className="py-3 px-3">Contact</th>
                   <th className="py-3 px-3">OTP Status</th>
-                  <th className="py-3 px-3">Business Type</th>
-                  <th className="py-3 px-3">Base Country</th>
-                  <th className="py-3 px-3">Monthly Volume</th>
+                  <th className="py-3 px-3">Service / Business</th>
+                  <th className="py-3 px-3">Corridors & Clients (Step 3)</th>
+                  <th className="py-3 px-3">Flow & Currency</th>
+                  <th className="py-3 px-3">Annual Volume</th>
                   <th className="py-3 px-3">Date</th>
-                  <th className="py-3 px-3 text-right">Action</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {onboardingList
-                  .filter(item =>
-                    !searchQuery ||
-                    item.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    item.email?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    item.role?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    item.country?.toLowerCase().includes(searchQuery.toLowerCase())
-                  )
+                {pureOnboardingList
+                  .filter(item => {
+                    if (!searchQuery) return true;
+                    const q = searchQuery.toLowerCase();
+                    return (
+                      item.name?.toLowerCase().includes(q) ||
+                      item.email?.toLowerCase().includes(q) ||
+                      item.role?.toLowerCase().includes(q) ||
+                      item.country?.toLowerCase().includes(q) ||
+                      item.residenceCountry?.toLowerCase().includes(q) ||
+                      item.serviceType?.toLowerCase().includes(q) ||
+                      item.businessType?.toLowerCase().includes(q) ||
+                      item.primaryCurrency?.toLowerCase().includes(q) ||
+                      item.flowDirection?.toLowerCase().includes(q) ||
+                      item.annualVolume?.toLowerCase().includes(q) ||
+                      item.monthlyBilling?.toLowerCase().includes(q) ||
+                      (Array.isArray(item.clientCountries) && item.clientCountries.some(c => c.toLowerCase().includes(q))) ||
+                      (Array.isArray(item.mapped_corridors) && item.mapped_corridors.some(m => m.toLowerCase().includes(q)))
+                    );
+                  })
+                  .map(item => {
+                    const resCountry = item.residenceCountry || item.country || 'India';
+                    const clients = Array.isArray(item.clientCountries) && item.clientCountries.length > 0
+                      ? item.clientCountries
+                      : ['USA'];
+                    const corridors = Array.isArray(item.mapped_corridors) && item.mapped_corridors.length > 0
+                      ? item.mapped_corridors
+                      : [`${resCountry} -> ${clients[0] || 'USA'}`];
+                    const service = item.serviceType || item.businessType || 'Software / SaaS';
+                    const volume = item.annualVolume || item.monthlyBilling || '$10k-$50k';
+                    const currency = item.primaryCurrency || 'USD';
+                    const flow = item.flowDirection || 'I receive money from abroad';
+
+                    return (
+                      <tr
+                        key={item._id}
+                        className="hover:bg-gray-50/70 transition-colors cursor-pointer group"
+                        onClick={() => setSelectedLead(item)}
+                      >
+                        {/* Lead / Company */}
+                        <td className="py-3 px-3 font-bold text-gray-900">
+                          <div className="flex items-center gap-1.5">
+                            <span className="group-hover:text-emerald-700 transition-colors">{item.name}</span>
+                          </div>
+                          <div className="text-[10px] text-gray-400 font-mono">ID: {item._id?.slice(-6) || '—'}</div>
+                        </td>
+
+                        {/* Role */}
+                        <td className="py-3 px-3">
+                          <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                            item.role === 'Founder'
+                              ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                              : item.role === 'CA'
+                              ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                              : 'bg-gray-100 text-gray-700 border border-gray-200'
+                          }`}>
+                            {item.role || 'User'}
+                          </span>
+                        </td>
+
+                        {/* Contact */}
+                        <td className="py-3 px-3">
+                          <div className="space-y-0.5">
+                            {item.email && (
+                              <div className="flex items-center gap-1 text-gray-600 font-mono text-[11px]">
+                                <Mail className="w-3 h-3 text-gray-400 shrink-0" /> {item.email}
+                              </div>
+                            )}
+                            {item.phone && (
+                              <div className="flex items-center gap-1 text-gray-500 text-[11px]">
+                                <Phone className="w-3 h-3 text-gray-400 shrink-0" /> {item.phone}
+                              </div>
+                            )}
+                          </div>
+                        </td>
+
+                        {/* OTP Status */}
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          {item.emailVerified ? (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                              <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Verified
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                              <AlertTriangle className="w-3 h-3 text-amber-600" /> Pending
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Service / Business */}
+                        <td className="py-3 px-3">
+                          <span className="font-semibold text-gray-800 bg-gray-100 px-2 py-0.5 rounded-md whitespace-nowrap">
+                            {service}
+                          </span>
+                        </td>
+
+                        {/* Step 3: Residence & Clients (Corridors) */}
+                        <td className="py-3 px-3">
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-bold text-gray-900 inline-flex items-center gap-1 bg-white border border-gray-200 px-1.5 py-0.5 rounded text-[11px]">
+                                <span>{getCountryFlag(resCountry)}</span> {resCountry}
+                              </span>
+                              <ArrowRight className="w-3 h-3 text-emerald-600 shrink-0" />
+                              <div className="flex items-center gap-1 flex-wrap">
+                                {clients.map(c => (
+                                  <span
+                                    key={c}
+                                    className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-800 font-semibold text-[10px]"
+                                  >
+                                    <span>{getCountryFlag(c)}</span> {c}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                            {/* Mapped Corridors chips */}
+                            <div className="flex items-center gap-1 flex-wrap">
+                              {corridors.slice(0, 2).map(cor => (
+                                <span
+                                  key={cor}
+                                  className="inline-flex items-center text-[10px] font-mono font-medium text-emerald-700 bg-emerald-100/60 px-1.5 py-0.2 rounded"
+                                >
+                                  {cor}
+                                </span>
+                              ))}
+                              {corridors.length > 2 && (
+                                <span className="text-[10px] font-bold text-emerald-600">
+                                  +{corridors.length - 2} more
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Step 3: Flow & Currency */}
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <div className="space-y-1">
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold ${
+                              flow === 'Both'
+                                ? 'bg-purple-50 text-purple-700 border border-purple-200'
+                                : flow === 'I pay money abroad'
+                                ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                : 'bg-teal-50 text-teal-700 border border-teal-200'
+                            }`}>
+                              <ArrowLeftRight className="w-2.5 h-2.5" />
+                              {flow === 'Both' ? 'Both (In & Out)' : flow === 'I pay money abroad' ? 'Outbound' : 'Inbound'}
+                            </span>
+                            <div>
+                              <span className="inline-flex items-center font-mono font-bold text-[10px] bg-gray-100 text-gray-800 px-1.5 py-0.5 rounded">
+                                {currency}
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        {/* Step 3: Cross-Border Volume */}
+                        <td className="py-3 px-3 font-semibold text-emerald-700 whitespace-nowrap">
+                          {volume}
+                        </td>
+
+                        {/* Date */}
+                        <td className="py-3 px-3 text-gray-400 whitespace-nowrap">
+                          {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—'}
+                        </td>
+
+                        {/* Actions */}
+                        <td className="py-3 px-3 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                          <div className="flex items-center justify-end gap-1">
+                            <button
+                              onClick={() => setSelectedLead(item)}
+                              className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-medium"
+                              title="View full Step 3 cross-border breakdown"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Details</span>
+                            </button>
+                            <button
+                              onClick={() => handleDeleteOnboarding(item._id)}
+                              className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                              title="Delete entry"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+            {pureOnboardingList.length === 0 && (
+              <div className="text-center py-10 text-gray-400 text-xs">
+                No onboarding profile submissions found.
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 4. SERVICE LEADS TAB */}
+      {activeSubTab === 'service-leads' && (
+        <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-gray-900">Direct Service Enquiries & Leads</h3>
+                <span className="text-xs bg-purple-100 text-purple-800 font-bold px-2 py-0.5 rounded-full border border-purple-200">
+                  {serviceLeadsList.length} Inbound Requests
+                </span>
+              </div>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Inbound requests submitted from the /services pricing cards (SRV-01, SRV-02, SRV-03).
+              </p>
+            </div>
+            <div className="relative">
+              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search by client, service, PAN, company..."
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                className="input-field pl-9 py-2 text-xs w-72"
+              />
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-gray-200/80 text-gray-500 uppercase tracking-wider text-[10px]">
+                  <th className="py-3 px-3">Lead / Company</th>
+                  <th className="py-3 px-3">Service Package</th>
+                  <th className="py-3 px-3">Contact</th>
+                  <th className="py-3 px-3">Enquiry Specifications</th>
+                  <th className="py-3 px-3">Package Fee</th>
+                  <th className="py-3 px-3">Action Status</th>
+                  <th className="py-3 px-3">Date</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {serviceLeadsList
+                  .filter(item => {
+                    if (!searchQuery) return true;
+                    const q = searchQuery.toLowerCase();
+                    return (
+                      item.name?.toLowerCase().includes(q) ||
+                      item.email?.toLowerCase().includes(q) ||
+                      item.phone?.toLowerCase().includes(q) ||
+                      item.companyName?.toLowerCase().includes(q) ||
+                      item.serviceCode?.toLowerCase().includes(q) ||
+                      item.serviceName?.toLowerCase().includes(q) ||
+                      item.panNumber?.toLowerCase().includes(q) ||
+                      item.preferredJurisdiction?.toLowerCase().includes(q) ||
+                      item.monthlyCrossBorderIncome?.toLowerCase().includes(q) ||
+                      item.businessType?.toLowerCase().includes(q) ||
+                      item.annualTurnover?.toLowerCase().includes(q) ||
+                      (Array.isArray(item.filingNeeded) && item.filingNeeded.some(f => f.toLowerCase().includes(q)))
+                    );
+                  })
                   .map(item => (
-                    <tr key={item._id} className="hover:bg-gray-50/60 transition-colors">
-                      <td className="py-3 px-3 font-bold text-gray-900">{item.name}</td>
-                      <td className="py-3 px-3">
-                        <span className={`inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-bold ${
-                          item.role === 'Founder'
-                            ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                            : item.role === 'CA'
-                            ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                            : 'bg-gray-100 text-gray-700 border border-gray-200'
-                        }`}>
-                          {item.role || 'User'}
-                        </span>
+                    <tr
+                      key={item._id}
+                      className="hover:bg-purple-50/40 transition-colors cursor-pointer group"
+                      onClick={() => setSelectedLead(item)}
+                    >
+                      {/* Lead / Company */}
+                      <td className="py-3 px-3 font-bold text-gray-900">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="group-hover:text-purple-700 transition-colors">{item.name}</span>
+                          <span className="text-[9px] bg-purple-100 text-purple-700 font-extrabold px-1.5 py-0.2 rounded uppercase border border-purple-200">
+                            Enquiry
+                          </span>
+                        </div>
+                        {item.companyName && (
+                          <div className="text-[11px] text-gray-500 font-medium flex items-center gap-1 mt-0.5">
+                            <Building2 className="w-3 h-3 text-gray-400 shrink-0" />
+                            <span className="truncate max-w-[150px]">{item.companyName}</span>
+                          </div>
+                        )}
+                        <div className="text-[10px] text-gray-400 font-mono">ID: {item._id?.slice(-6) || '—'}</div>
                       </td>
+
+                      {/* Service Package */}
+                      <td className="py-3 px-3">
+                        <div className="space-y-0.5">
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-black bg-purple-100 text-purple-800 border border-purple-200">
+                            {item.serviceCode || 'SRV'}
+                          </span>
+                          <div className="font-bold text-gray-900 text-xs">
+                            {item.serviceName || 'Service Package'}
+                          </div>
+                        </div>
+                      </td>
+
+                      {/* Contact */}
                       <td className="py-3 px-3">
                         <div className="space-y-0.5">
                           {item.email && (
                             <div className="flex items-center gap-1 text-gray-600 font-mono text-[11px]">
-                              <Mail className="w-3 h-3 text-gray-400" /> {item.email}
+                              <Mail className="w-3 h-3 text-gray-400 shrink-0" /> {item.email}
                             </div>
                           )}
                           {item.phone && (
                             <div className="flex items-center gap-1 text-gray-500 text-[11px]">
-                              <Phone className="w-3 h-3 text-gray-400" /> {item.phone}
+                              <Phone className="w-3 h-3 text-gray-400 shrink-0" /> {item.phone}
                             </div>
                           )}
                         </div>
                       </td>
+
+                      {/* Enquiry Specifications */}
                       <td className="py-3 px-3">
-                        {item.emailVerified ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
-                            <CheckCircle2 className="w-3 h-3 text-emerald-600" /> Verified
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
-                            <AlertTriangle className="w-3 h-3 text-amber-600" /> Pending
-                          </span>
-                        )}
+                        <div className="space-y-1 text-xs">
+                          {item.serviceCode === 'SRV-01' && (
+                            <div className="p-1.5 rounded-lg bg-emerald-50/80 border border-emerald-100">
+                              <span className="text-[10px] uppercase font-bold text-emerald-800 block">Monthly Cross-Border</span>
+                              <span className="font-bold text-emerald-700">{item.monthlyCrossBorderIncome || '—'}</span>
+                            </div>
+                          )}
+                          {item.serviceCode === 'SRV-02' && (
+                            <div className="p-1.5 rounded-lg bg-teal-50/80 border border-teal-100 space-y-0.5">
+                              <div>
+                                <span className="text-[10px] uppercase font-bold text-teal-800 mr-1">PAN:</span>
+                                <span className="font-mono font-bold text-gray-900">{item.panNumber || '—'}</span>
+                              </div>
+                              {Array.isArray(item.filingNeeded) && item.filingNeeded.length > 0 && (
+                                <div className="flex flex-wrap gap-1">
+                                  {item.filingNeeded.map(f => (
+                                    <span key={f} className="text-[9px] bg-teal-100 text-teal-800 font-bold px-1.5 py-0.2 rounded">
+                                      {f}
+                                    </span>
+                                  ))}
+                                </div>
+                              )}
+                              {item.remittanceAmount && (
+                                <div className="text-[10px] text-gray-500">
+                                  Remittance: <span className="font-semibold text-gray-800">{item.remittanceAmount}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                          {item.serviceCode === 'SRV-03' && (
+                            <div className="p-1.5 rounded-lg bg-purple-50/80 border border-purple-100 space-y-0.5">
+                              <div className="flex items-center gap-1">
+                                <span className="text-[10px] font-bold text-purple-900">
+                                  {item.preferredJurisdiction === 'Singapore' ? '🇸🇬 Singapore' : item.preferredJurisdiction === 'Dubai' ? '🇦🇪 Dubai' : '🇺🇸 US'}
+                                </span>
+                                <span className="text-gray-300">·</span>
+                                <span className="text-[10px] font-semibold text-gray-700">{item.businessType}</span>
+                              </div>
+                              {item.annualTurnover && (
+                                <div className="text-[10px] text-gray-500">
+                                  Turnover: <span className="font-bold text-purple-700">{item.annualTurnover}</span>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </td>
-                      <td className="py-3 px-3">
-                        <span className="font-semibold text-gray-800 bg-gray-100 px-2 py-0.5 rounded-md">
-                          {item.businessType}
-                        </span>
+
+                      {/* Package Fee */}
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <div className="font-black text-sm text-emerald-700">
+                          {item.servicePrice || '—'}
+                        </div>
+                        <span className="text-[10px] text-gray-400 font-medium">+ 18% GST</span>
                       </td>
-                      <td className="py-3 px-3 text-gray-700">{item.country}</td>
-                      <td className="py-3 px-3 font-semibold text-emerald-700">{item.monthlyBilling}</td>
-                      <td className="py-3 px-3 text-gray-400">
+
+                      {/* Action Status */}
+                      <td className="py-3 px-3 whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                        <div className="space-y-1.5">
+                          <select
+                            value={item.status || 'Pending'}
+                            onChange={e => handleUpdateLeadStatus(item._id, 'status', e.target.value)}
+                            className={`text-[11px] font-bold border rounded-lg px-2 py-1 w-full cursor-pointer ${
+                              item.status === 'Paid' ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                              : item.status === 'Contacted' ? 'bg-amber-50 text-amber-700 border-amber-200'
+                              : item.status === 'Closed' ? 'bg-gray-100 text-gray-600 border-gray-200'
+                              : 'bg-blue-50 text-blue-700 border-blue-200'
+                            }`}
+                          >
+                            <option value="Pending">📋 Pending</option>
+                            <option value="New">🆕 New</option>
+                            <option value="Contacted">📞 Contacted</option>
+                            <option value="Paid">💰 Paid</option>
+                            <option value="Closed">✅ Closed</option>
+                          </select>
+                          <input
+                            type="text"
+                            placeholder="Add notes..."
+                            defaultValue={item.notes || ''}
+                            onBlur={e => {
+                              if (e.target.value !== (item.notes || '')) {
+                                handleUpdateLeadStatus(item._id, 'notes', e.target.value);
+                              }
+                            }}
+                            className="text-[10px] w-full border border-gray-200 rounded-lg px-2 py-1 placeholder-gray-300 focus:outline-none focus:border-emerald-400 bg-white"
+                          />
+                        </div>
+                      </td>
+
+                      {/* Date */}
+                      <td className="py-3 px-3 text-gray-400 whitespace-nowrap">
                         {item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '—'}
                       </td>
-                      <td className="py-3 px-3 text-right">
-                        <button
-                          onClick={() => handleDeleteOnboarding(item._id)}
-                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
-                          title="Delete entry"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+
+                      {/* Actions */}
+                      <td className="py-3 px-3 text-right whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-1">
+                          <button
+                            onClick={() => setSelectedLead(item)}
+                            className="p-1.5 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors flex items-center gap-1 text-[11px] font-bold"
+                            title="View full enquiry & client details"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span className="hidden sm:inline">Details</span>
+                          </button>
+                          <button
+                            onClick={() => handleDeleteOnboarding(item._id)}
+                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                            title="Delete enquiry"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
               </tbody>
             </table>
+            {serviceLeadsList.length === 0 && (
+              <div className="text-center py-12 text-gray-400 text-xs">
+                No service enquiries submitted yet.
+              </div>
+            )}
           </div>
         </div>
       )}
+
+      {/* STEP 3 ONBOARDING DETAILS MODAL */}
+      <AnimatePresence>
+        {selectedLead && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm"
+            onClick={() => setSelectedLead(null)}
+          >
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0, y: 15 }}
+              animate={{ scale: 1, opacity: 1, y: 0 }}
+              exit={{ scale: 0.95, opacity: 0, y: 15 }}
+              transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+              className="glass rounded-3xl p-6 sm:p-8 max-w-2xl w-full border border-white/80 shadow-2xl relative max-h-[90vh] overflow-y-auto"
+              onClick={e => e.stopPropagation()}
+            >
+              {/* Header */}
+              <div className="flex items-start justify-between pb-4 border-b border-gray-100 mb-5">
+                <div>
+                  <div className="inline-flex items-center gap-1.5 bg-emerald-100 text-emerald-800 text-[10px] font-bold px-2.5 py-0.5 rounded-full mb-1 border border-emerald-200">
+                    <Sparkles className="w-3 h-3 text-emerald-600" />
+                    {selectedLead.isServiceEnquiry ? 'Service Enquiry & Callback Request' : 'Step 3: Cross-Border Business & DTAA Mapping'}
+                  </div>
+                  <h3 className="text-xl font-bold text-gray-900">{selectedLead.name}</h3>
+                  {selectedLead.companyName && (
+                    <div className="text-xs font-semibold text-gray-600 flex items-center gap-1 mt-0.5">
+                      <Building2 className="w-3.5 h-3.5 text-gray-400" />
+                      <span>{selectedLead.companyName}</span>
+                    </div>
+                  )}
+                  <p className="text-xs text-gray-500 mt-0.5">
+                    Submitted on {selectedLead.createdAt ? new Date(selectedLead.createdAt).toLocaleString() : 'Recent'}
+                  </p>
+                </div>
+                <button
+                  onClick={() => setSelectedLead(null)}
+                  className="p-2 rounded-xl hover:bg-gray-100 transition-colors text-gray-500"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
+
+              {/* Lead Profile Summary */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 bg-gray-50/80 rounded-2xl border border-gray-100 mb-5 text-xs">
+                <div>
+                  <span className="text-[10px] uppercase text-gray-400 font-bold block">Assigned Role</span>
+                  <span className="font-bold text-gray-800">
+                    {selectedLead.isServiceEnquiry ? (selectedLead.serviceCode || 'Service') : (selectedLead.role || 'User')}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase text-gray-400 font-bold block">Email</span>
+                  <span className="font-mono text-[11px] text-gray-700 truncate block" title={selectedLead.email}>
+                    {selectedLead.email || '—'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase text-gray-400 font-bold block">Phone</span>
+                  <span className="font-semibold text-gray-700">{selectedLead.phone || '—'}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase text-gray-400 font-bold block">
+                    {selectedLead.isServiceEnquiry ? 'Action Status' : 'OTP Verification'}
+                  </span>
+                  <span className={`font-bold inline-flex items-center gap-1 ${
+                    selectedLead.isServiceEnquiry
+                      ? 'text-teal-700 font-bold'
+                      : selectedLead.emailVerified
+                      ? 'text-emerald-600'
+                      : 'text-amber-600'
+                  }`}>
+                    {selectedLead.isServiceEnquiry ? 'Callback Req 📞' : selectedLead.emailVerified ? 'Verified ✅' : 'Pending ⏳'}
+                  </span>
+                </div>
+              </div>
+
+              {/* SERVICE ENQUIRY VS ONBOARDING STEP 3 BREAKDOWN */}
+              {selectedLead.isServiceEnquiry ? (
+                <div className="space-y-4">
+                  {/* Service Plan & Price Banner */}
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50/70 border border-emerald-200 shadow-2xs">
+                    <div className="flex items-center justify-between mb-1.5 flex-wrap gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-xs font-black bg-emerald-600 text-white px-2.5 py-0.5 rounded-md">
+                          {selectedLead.serviceCode}
+                        </span>
+                        <span className="text-sm font-bold text-gray-900">{selectedLead.serviceName}</span>
+                      </div>
+                      <span className="text-sm sm:text-base font-black text-emerald-700">
+                        Fee: {selectedLead.servicePrice}
+                      </span>
+                    </div>
+                    <p className="text-xs text-gray-600 mt-1">
+                      Lead submitted via /services page. Team callback and payment collection requested.
+                    </p>
+                  </div>
+
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+                    <FileText className="w-4 h-4 text-emerald-600" /> Service-Specific Details
+                  </h4>
+
+                  <div className="grid sm:grid-cols-2 gap-3.5">
+                    {/* Company Name */}
+                    <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                      <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">Company / Entity</span>
+                      <span className="text-sm font-bold text-gray-900">{selectedLead.companyName || '—'}</span>
+                    </div>
+
+                    {/* SRV-01: Pro SaaS */}
+                    {selectedLead.serviceCode === 'SRV-01' && (
+                      <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                        <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">Monthly Cross-Border Income</span>
+                        <span className="text-sm font-black text-emerald-700">{selectedLead.monthlyCrossBorderIncome || '—'}</span>
+                      </div>
+                    )}
+
+                    {/* SRV-02: Filing Kits */}
+                    {selectedLead.serviceCode === 'SRV-02' && (
+                      <>
+                        <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                          <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">PAN Number</span>
+                          <span className="text-sm font-mono font-bold text-gray-900">{selectedLead.panNumber || '—'}</span>
+                        </div>
+                        <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                          <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">Remittance Amount</span>
+                          <span className="text-sm font-bold text-emerald-700">{selectedLead.remittanceAmount || '—'}</span>
+                        </div>
+                        <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs sm:col-span-2">
+                          <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">Filing Needed</span>
+                          <div className="flex flex-wrap gap-2 mt-1">
+                            {(Array.isArray(selectedLead.filingNeeded) && selectedLead.filingNeeded.length > 0
+                              ? selectedLead.filingNeeded
+                              : ['TRC', 'Form 15CA/CB']
+                            ).map(f => (
+                              <span key={f} className="px-2.5 py-1 bg-emerald-100 text-emerald-800 text-xs font-bold rounded-lg border border-emerald-200">
+                                ✓ {f}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    )}
+
+                    {/* SRV-03: HoldCo */}
+                    {selectedLead.serviceCode === 'SRV-03' && (
+                      <>
+                        <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                          <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">Business Type</span>
+                          <span className="text-sm font-bold text-gray-900">{selectedLead.businessType || '—'}</span>
+                        </div>
+                        <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                          <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">Preferred Jurisdiction</span>
+                          <span className="text-sm font-bold text-purple-700">{selectedLead.preferredJurisdiction || '—'}</span>
+                        </div>
+                        <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs sm:col-span-2">
+                          <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">Annual Turnover</span>
+                          <span className="text-sm font-black text-emerald-700">{selectedLead.annualTurnover || '—'}</span>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Callback note */}
+                  <div className="p-3.5 rounded-2xl bg-emerald-50/70 border border-emerald-200 text-xs text-emerald-950 space-y-1">
+                    <div className="font-bold flex items-center gap-1.5 text-emerald-800">
+                      <Phone className="w-3.5 h-3.5" /> Client Follow-up Instructions:
+                    </div>
+                    <p>
+                      Contact client at <strong>{selectedLead.phone}</strong> or <strong>{selectedLead.email}</strong> within 24 hours to coordinate payment link and statutory onboarding documents.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                /* Step 3 Fields Breakdown */
+                <div className="space-y-4">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+                    <Globe className="w-4 h-4 text-emerald-600" /> Step 3 Collected Parameters
+                  </h4>
+
+                  <div className="grid sm:grid-cols-2 gap-3.5">
+                    {/* 1. Country of Residence */}
+                    <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                      <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">
+                        1. Country of Residence / Registration
+                      </span>
+                      <div className="text-sm font-black text-gray-900 flex items-center gap-1.5">
+                        <span className="text-lg">{getCountryFlag(selectedLead.residenceCountry || selectedLead.country)}</span>
+                        <span>{selectedLead.residenceCountry || selectedLead.country || 'India'}</span>
+                      </div>
+                    </div>
+
+                    {/* 2. Direction of Flow */}
+                    <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                      <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">
+                        2. Direction of Flow
+                      </span>
+                      <div className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
+                        <ArrowLeftRight className="w-4 h-4 text-emerald-600" />
+                        <span>{selectedLead.flowDirection || 'I receive money from abroad'}</span>
+                      </div>
+                    </div>
+
+                    {/* 3. Type of Service / Payment */}
+                    <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                      <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">
+                        3. Type of Service / Payment
+                      </span>
+                      <div className="text-sm font-bold text-gray-900 flex items-center gap-1.5">
+                        <Building2 className="w-4 h-4 text-blue-600" />
+                        <span>{selectedLead.serviceType || selectedLead.businessType || 'Software / SaaS'}</span>
+                      </div>
+                    </div>
+
+                    {/* 4. Primary Currency & Volume */}
+                    <div className="p-3.5 rounded-2xl bg-white/70 border border-gray-200/80 shadow-2xs">
+                      <span className="text-[10px] font-bold uppercase text-gray-400 block mb-1">
+                        4. Primary Currency & Annual Volume
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-xs">
+                          {selectedLead.primaryCurrency || 'USD'}
+                        </span>
+                        <span className="text-sm font-black text-emerald-700">
+                          {selectedLead.annualVolume || selectedLead.monthlyBilling || '$10k-$50k'}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 5. Client Countries (Where are your clients located?) */}
+                  <div className="p-4 rounded-2xl bg-white/80 border border-gray-200/80 shadow-2xs space-y-2">
+                    <span className="text-[10px] font-bold uppercase text-gray-400 block">
+                      5. Where are your clients / payers located?
+                    </span>
+                    <div className="flex flex-wrap gap-2">
+                      {(Array.isArray(selectedLead.clientCountries) && selectedLead.clientCountries.length > 0
+                        ? selectedLead.clientCountries
+                        : ['USA']
+                      ).map(c => (
+                        <span
+                          key={c}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 font-bold text-xs shadow-2xs"
+                        >
+                          <span className="text-base">{getCountryFlag(c)}</span>
+                          <span>{c}</span>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 6. Mapped Corridors & Tracked Treaties */}
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-50/90 to-teal-50/70 border border-emerald-200 shadow-inner space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-800 flex items-center gap-1.5">
+                        <Sparkles className="w-3.5 h-3.5 text-emerald-600" /> Active DTAA Corridors Generated
+                      </span>
+                      <span className="text-[11px] font-bold text-emerald-700">Section 90 Relief Eligible</span>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      {(Array.isArray(selectedLead.mapped_corridors) && selectedLead.mapped_corridors.length > 0
+                        ? selectedLead.mapped_corridors
+                        : [`${selectedLead.residenceCountry || selectedLead.country || 'India'} -> USA`]
+                      ).map(cor => (
+                        <span
+                          key={cor}
+                          className="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-white border border-emerald-300 text-emerald-800 shadow-xs"
+                        >
+                          ⚡ {cor}
+                        </span>
+                      ))}
+                    </div>
+
+                    <div className="pt-2 border-t border-emerald-200/70 text-xs text-emerald-950 font-medium">
+                      📌 <strong>Tracked Treaties:</strong>{' '}
+                      {(Array.isArray(selectedLead.clientCountries) && selectedLead.clientCountries.length > 0
+                        ? selectedLead.clientCountries
+                        : ['USA']
+                      ).map(c => `${selectedLead.residenceCountry || selectedLead.country || 'India'}-${c} DTAA`).join(', ')}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Close Button */}
+              <div className="mt-6 flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLead(null)}
+                  className="btn-primary px-6 py-2.5 text-xs sm:text-sm font-semibold"
+                >
+                  Done
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* 4. OTP AUDIT TAB */}
       {activeSubTab === 'otps' && (
@@ -806,6 +1687,401 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
           </div>
         </div>
       )}
+
+      {/* ── 7. SERVICES & PRICING MANAGEMENT TAB ── */}
+      {activeSubTab === 'services-mgmt' && (
+        <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">Services & Pricing Management</h3>
+              <p className="text-xs text-gray-500">Edit prices here — changes auto-reflect on /services and /pricing pages.</p>
+            </div>
+            <button
+              onClick={() => openServiceModal()}
+              className="btn-primary py-2 px-4 text-xs flex items-center gap-2 shadow-sm whitespace-nowrap"
+            >
+              <PlusCircle className="w-4 h-4" /> Add New Service
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-gray-200/80 text-gray-500 uppercase tracking-wider text-[10px]">
+                  <th className="py-3 px-3">Code</th>
+                  <th className="py-3 px-3">Service Name</th>
+                  <th className="py-3 px-3">Price</th>
+                  <th className="py-3 px-3">Badge</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {servicesList.map(svc => (
+                  <tr key={svc._id} className="hover:bg-gray-50/70 transition-colors">
+                    <td className="py-3 px-3">
+                      <span className="font-mono text-xs font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md border border-emerald-200">
+                        {svc.code}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 font-bold text-gray-900">
+                      {svc.name}
+                      {svc.priceSuffix && <span className="text-[10px] text-gray-400 ml-1 font-normal">{svc.priceSuffix}</span>}
+                    </td>
+                    <td className="py-3 px-3 font-black text-emerald-700 text-sm">{svc.price}</td>
+                    <td className="py-3 px-3">
+                      {svc.badge ? (
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${svc.badgeColor === 'purple' ? 'bg-purple-100 text-purple-700 border-purple-200' : 'bg-emerald-100 text-emerald-700 border-emerald-200'}`}>
+                          {svc.badge}
+                        </span>
+                      ) : <span className="text-gray-300">—</span>}
+                    </td>
+                    <td className="py-3 px-3">
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${svc.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-gray-100 text-gray-500 border-gray-200'}`}>
+                        {svc.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => openServiceModal(svc)}
+                          className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-lg transition-colors"
+                          title="Edit service"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteService(svc._id)}
+                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                          title="Delete service"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {servicesList.length === 0 && (
+                  <tr><td colSpan={6} className="py-8 text-center text-gray-400 text-xs">No services found. Click "Add New Service" to create one.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ── 8. CORRIDORS MANAGEMENT TAB ── */}
+      {activeSubTab === 'corridors-mgmt' && (
+        <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">DTAA Corridors Management</h3>
+              <p className="text-xs text-gray-500">Manage bilateral corridors with WHT and DTAA rates.</p>
+            </div>
+            <button
+              onClick={() => openCorridorModal()}
+              className="btn-primary py-2 px-4 text-xs flex items-center gap-2 shadow-sm whitespace-nowrap"
+            >
+              <PlusCircle className="w-4 h-4" /> Add Corridor
+            </button>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-gray-200/80 text-gray-500 uppercase tracking-wider text-[10px]">
+                  <th className="py-3 px-3">From Country</th>
+                  <th className="py-3 px-3">To Country</th>
+                  <th className="py-3 px-3">WHT Rate</th>
+                  <th className="py-3 px-3">DTAA Rate</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-3">Notes</th>
+                  <th className="py-3 px-3 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {corridorsList.map(c => (
+                  <tr key={c._id} className="hover:bg-gray-50/70 transition-colors">
+                    <td className="py-3 px-3 font-bold text-gray-900">
+                      <span className="inline-flex items-center gap-1">
+                        <span>{getCountryFlag(c.fromCountry)}</span> {c.fromCountry}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 font-bold text-gray-900">
+                      <span className="inline-flex items-center gap-1">
+                        <span>{getCountryFlag(c.toCountry)}</span> {c.toCountry}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 font-black text-red-600">{c.whtRate || '—'}</td>
+                    <td className="py-3 px-3 font-black text-emerald-700">{c.dtaaRate || '—'}</td>
+                    <td className="py-3 px-3">
+                      <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border ${c.status === 'Active' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-gray-100 text-gray-500 border-gray-200'}`}>
+                        {c.status}
+                      </span>
+                    </td>
+                    <td className="py-3 px-3 text-gray-500 max-w-[120px] truncate">{c.notes || '—'}</td>
+                    <td className="py-3 px-3 text-right">
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => openCorridorModal(c)}
+                          className="p-1.5 text-blue-500 hover:bg-blue-50 rounded-lg transition-colors"
+                          title="Edit corridor"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          onClick={() => handleDeleteCorridor(c._id)}
+                          className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                          title="Delete corridor"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                {corridorsList.length === 0 && (
+                  <tr><td colSpan={7} className="py-8 text-center text-gray-400 text-xs">No corridors found.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ── 9. CALCULATOR RULES TAB ── */}
+      {activeSubTab === 'calc-rules' && (
+        <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-5">
+          <div>
+            <h3 className="text-lg font-bold text-gray-900 flex items-center gap-2">
+              <Calculator className="w-5 h-5 text-emerald-600" /> Calculator Rules
+            </h3>
+            <p className="text-xs text-gray-500 mt-0.5">
+              These values are used as defaults in the WHT Calculator. Changes save to DB and reflect on the Calculator page.
+            </p>
+          </div>
+
+          <form onSubmit={handleSaveCalcRules} className="max-w-lg space-y-4">
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label className="text-xs font-bold text-gray-700 block mb-1">Default WHT Rate (%)</label>
+                <input
+                  type="number"
+                  min={0} max={100}
+                  value={calcRules.defaultWhtRate}
+                  onChange={e => setCalcRules(r => ({ ...r, defaultWhtRate: Number(e.target.value) }))}
+                  className="input-field py-2.5 text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-700 block mb-1">DTAA Rate (%)</label>
+                <input
+                  type="number"
+                  min={0} max={100}
+                  value={calcRules.dtaaRate}
+                  onChange={e => setCalcRules(r => ({ ...r, dtaaRate: Number(e.target.value) }))}
+                  className="input-field py-2.5 text-sm font-bold"
+                />
+              </div>
+              <div>
+                <label className="text-xs font-bold text-gray-700 block mb-1">GST Rate (%)</label>
+                <input
+                  type="number"
+                  min={0} max={100}
+                  value={calcRules.gstRate}
+                  onChange={e => setCalcRules(r => ({ ...r, gstRate: Number(e.target.value) }))}
+                  className="input-field py-2.5 text-sm font-bold"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="text-xs font-bold text-gray-700 block mb-1">Internal Notes (optional)</label>
+              <textarea
+                value={calcRules.notes}
+                onChange={e => setCalcRules(r => ({ ...r, notes: e.target.value }))}
+                rows={3}
+                placeholder="e.g. Updated per CBDT circular 2026-01"
+                className="input-field py-2.5 text-sm resize-none"
+              />
+            </div>
+
+            <div className="p-4 rounded-2xl bg-emerald-50/80 border border-emerald-200 text-xs text-emerald-900 space-y-1">
+              <div className="font-bold text-emerald-800">📊 Current Live Values:</div>
+              <div>Default WHT: <strong>{calcRules.defaultWhtRate}%</strong> · DTAA Rate: <strong>{calcRules.dtaaRate}%</strong> · GST: <strong>{calcRules.gstRate}%</strong></div>
+              <div className="text-emerald-700">These rates are fetched by the Calculator page via <code className="bg-white/70 px-1 rounded">/api/admin/calculator-rules</code>.</div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={savingCalcRules}
+              className="btn-primary py-2.5 px-6 text-sm flex items-center gap-2 shadow-md"
+            >
+              {savingCalcRules ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              {savingCalcRules ? 'Saving...' : 'Save Calculator Rules'}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* ── SERVICE MODAL ── */}
+      <AnimatePresence>
+        {showServiceModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-white rounded-3xl p-6 sm:p-7 max-w-lg w-full shadow-2xl border border-gray-100 relative max-h-[90vh] overflow-y-auto"
+            >
+              <button onClick={() => setShowServiceModal(false)} className="absolute top-5 right-5 p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                  <DollarSign className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">{editingService ? 'Edit Service' : 'Add New Service'}</h3>
+                  <p className="text-xs text-gray-500">Price changes auto-reflect on /services page</p>
+                </div>
+              </div>
+              <form onSubmit={handleSaveService} className="space-y-3.5">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="label-sm">Service Code *</label>
+                    <input type="text" required placeholder="SRV-04" value={serviceForm.code} onChange={e => setServiceForm(f => ({ ...f, code: e.target.value }))} className="input-field py-2 text-sm" disabled={!!editingService} />
+                  </div>
+                  <div>
+                    <label className="label-sm">Sort Order</label>
+                    <input type="number" value={serviceForm.sortOrder} onChange={e => setServiceForm(f => ({ ...f, sortOrder: e.target.value }))} className="input-field py-2 text-sm" />
+                  </div>
+                </div>
+                <div>
+                  <label className="label-sm">Service Name *</label>
+                  <input type="text" required placeholder="Pro SaaS - Subscription" value={serviceForm.name} onChange={e => setServiceForm(f => ({ ...f, name: e.target.value }))} className="input-field py-2 text-sm" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="label-sm">Price *</label>
+                    <input type="text" required placeholder="₹4,999" value={serviceForm.price} onChange={e => setServiceForm(f => ({ ...f, price: e.target.value }))} className="input-field py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="label-sm">Price Suffix</label>
+                    <input type="text" placeholder="starting" value={serviceForm.priceSuffix} onChange={e => setServiceForm(f => ({ ...f, priceSuffix: e.target.value }))} className="input-field py-2 text-sm" />
+                  </div>
+                </div>
+                <div>
+                  <label className="label-sm">Description</label>
+                  <textarea rows={2} value={serviceForm.description} onChange={e => setServiceForm(f => ({ ...f, description: e.target.value }))} className="input-field py-2 text-sm resize-none" />
+                </div>
+                <div>
+                  <label className="label-sm">Features (one per line)</label>
+                  <textarea rows={4} placeholder={'DTAA Treaty Checker\nWHT Calculator\n...'} value={serviceForm.features} onChange={e => setServiceForm(f => ({ ...f, features: e.target.value }))} className="input-field py-2 text-sm resize-none font-mono" />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="label-sm">CTA Button Text</label>
+                    <input type="text" placeholder="Start Subscription" value={serviceForm.ctaText} onChange={e => setServiceForm(f => ({ ...f, ctaText: e.target.value }))} className="input-field py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="label-sm">Badge Text</label>
+                    <input type="text" placeholder="MOST POPULAR" value={serviceForm.badge} onChange={e => setServiceForm(f => ({ ...f, badge: e.target.value }))} className="input-field py-2 text-sm" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="label-sm">Badge Color</label>
+                    <select value={serviceForm.badgeColor} onChange={e => setServiceForm(f => ({ ...f, badgeColor: e.target.value }))} className="input-field py-2 text-sm">
+                      <option value="emerald">Emerald (Green)</option>
+                      <option value="purple">Purple (Premium)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="label-sm">Status</label>
+                    <select value={serviceForm.status} onChange={e => setServiceForm(f => ({ ...f, status: e.target.value }))} className="input-field py-2 text-sm">
+                      <option value="Active">Active</option>
+                      <option value="Inactive">Inactive</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
+                  <button type="button" onClick={() => setShowServiceModal(false)} className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors">Cancel</button>
+                  <button type="submit" disabled={savingService} className="btn-primary py-2 px-5 text-xs flex items-center gap-1.5 shadow-sm">
+                    {savingService ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /><span>Saving...</span></> : <><Save className="w-3.5 h-3.5" /><span>Save Service</span></>}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* ── CORRIDOR MODAL ── */}
+      <AnimatePresence>
+        {showCorridorModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-sm">
+            <motion.div
+              initial={{ opacity: 0, scale: 0.95, y: 10 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.95, y: 10 }}
+              className="bg-white rounded-3xl p-6 sm:p-7 max-w-md w-full shadow-2xl border border-gray-100 relative"
+            >
+              <button onClick={() => setShowCorridorModal(false)} className="absolute top-5 right-5 p-1.5 text-gray-400 hover:text-gray-600 rounded-full hover:bg-gray-100 transition-colors">
+                <X className="w-5 h-5" />
+              </button>
+              <div className="flex items-center gap-3 mb-5">
+                <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">{editingCorridor ? 'Edit Corridor' : 'Add Corridor'}</h3>
+                  <p className="text-xs text-gray-500">Set bilateral WHT and DTAA rates</p>
+                </div>
+              </div>
+              <form onSubmit={handleSaveCorridor} className="space-y-3.5">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="label-sm">From Country *</label>
+                    <input type="text" required placeholder="India" value={corridorForm.fromCountry} onChange={e => setCorridorForm(f => ({ ...f, fromCountry: e.target.value }))} className="input-field py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="label-sm">To Country *</label>
+                    <input type="text" required placeholder="USA" value={corridorForm.toCountry} onChange={e => setCorridorForm(f => ({ ...f, toCountry: e.target.value }))} className="input-field py-2 text-sm" />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="label-sm">WHT Rate (domestic)</label>
+                    <input type="text" placeholder="30%" value={corridorForm.whtRate} onChange={e => setCorridorForm(f => ({ ...f, whtRate: e.target.value }))} className="input-field py-2 text-sm" />
+                  </div>
+                  <div>
+                    <label className="label-sm">DTAA Rate (treaty)</label>
+                    <input type="text" placeholder="15%" value={corridorForm.dtaaRate} onChange={e => setCorridorForm(f => ({ ...f, dtaaRate: e.target.value }))} className="input-field py-2 text-sm" />
+                  </div>
+                </div>
+                <div>
+                  <label className="label-sm">Notes</label>
+                  <input type="text" placeholder="Section 90 relief applicable" value={corridorForm.notes} onChange={e => setCorridorForm(f => ({ ...f, notes: e.target.value }))} className="input-field py-2 text-sm" />
+                </div>
+                <div>
+                  <label className="label-sm">Status</label>
+                  <select value={corridorForm.status} onChange={e => setCorridorForm(f => ({ ...f, status: e.target.value }))} className="input-field py-2 text-sm">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                  </select>
+                </div>
+                <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-gray-100">
+                  <button type="button" onClick={() => setShowCorridorModal(false)} className="px-4 py-2 text-xs font-semibold text-gray-600 hover:bg-gray-100 rounded-xl transition-colors">Cancel</button>
+                  <button type="submit" disabled={savingCorridor} className="btn-primary py-2 px-5 text-xs flex items-center gap-1.5 shadow-sm">
+                    {savingCorridor ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /><span>Saving...</span></> : <><Save className="w-3.5 h-3.5" /><span>Save Corridor</span></>}
+                  </button>
+                </div>
+              </form>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* ADD USER MODAL */}
       <AnimatePresence>

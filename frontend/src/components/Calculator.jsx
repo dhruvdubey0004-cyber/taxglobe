@@ -31,7 +31,15 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
   });
 
   const [loading, setLoading] = useState(false);
+  const [calcRules, setCalcRules] = useState({ defaultWhtRate: 20, dtaaRate: 10, gstRate: 18 });
   const savingsRef = useRef(null);
+
+  // Fetch live admin calculator rules
+  useEffect(() => {
+    apiFetch('/api/admin/calculator-rules')
+      .then(res => { if (res?.success && res.data) setCalcRules(res.data); })
+      .catch(() => {});
+  }, []);
 
   const h = (k) => (e) => {
     const next = { ...form, [k]: e.target.value };
@@ -238,6 +246,14 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
                   <div className="text-xs text-gray-600 leading-relaxed">
                     Under {form.from}–{form.to} DTAA, {form.income_type} income is taxed at <strong>{result.wht_rate}%</strong> WHT
                     instead of the domestic rate of <strong>{result.domestic_rate}%</strong>. Ensure a valid Tax Residency Certificate (TRC) is on file for compliance.
+                    {result.isFallback && (
+                      <span className="block mt-1 text-amber-600 font-semibold">
+                        ⚠️ No specific treaty found — using fallback rates from admin Calculator Rules (WHT: {calcRules.defaultWhtRate}%, DTAA: {calcRules.dtaaRate}%).
+                      </span>
+                    )}
+                    <span className="block mt-1 text-gray-500">
+                      📋 GST applicable at <strong>{calcRules.gstRate}%</strong> on service fees (as per current admin rules).
+                    </span>
                   </div>
                 </div>
               </motion.div>

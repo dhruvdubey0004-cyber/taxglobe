@@ -1,6 +1,7 @@
 const express = require('express');
 const Treaty = require('../models/treaty');
 const Simulation = require('../models/simulation');
+const CalculatorRules = require('../models/calculatorRules');
 const auth = require('../middleware/auth');
 const router = express.Router();
 
@@ -30,7 +31,33 @@ router.post('/v1/tax/calculate', async (req, res) => {
     });
 
     if (!treaty) {
-      return res.status(404).json({ message: `Treaty not found for this corridor (${from} → ${to}, ${income_type})` });
+      // Fallback: use admin Calculator Rules if no specific treaty found
+      let fallbackWht = 20;
+      let fallbackDomestic = 30;
+      try {
+        const rules = await CalculatorRules.findOne().sort({ updatedAt: -1 });
+        if (rules) {
+          fallbackWht = rules.dtaaRate ?? 10;
+          fallbackDomestic = rules.defaultWhtRate ?? 20;
+        }
+      } catch {}
+
+      const domestic_tax = (gross_income * fallbackDomestic) / 100;
+      const treaty_tax = (gross_income * fallbackWht) / 100;
+      const savings = domestic_tax - treaty_tax;
+
+      return res.json({
+        gross_income,
+        domestic_tax,
+        treaty_tax,
+        tax_liability: treaty_tax,
+        savings,
+        treaty_article: 'General DTAA',
+        wht_rate: fallbackWht,
+        domestic_rate: fallbackDomestic,
+        source_reference: `Fallback rate - no specific treaty found for ${from}→${to} ${income_type}`,
+        isFallback: true,
+      });
     }
 
     const domestic_tax = (gross_income * treaty.domestic_rate) / 100;

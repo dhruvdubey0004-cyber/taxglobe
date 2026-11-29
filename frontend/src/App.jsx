@@ -12,6 +12,7 @@ import TaxBot from './components/TaxBot';
 import OnboardingModal from './components/OnboardingModal';
 import OnboardingPage from './components/OnboardingPage';
 import OnboardingLeads from './components/OnboardingLeads';
+import ServicesPage from './components/ServicesPage';
 import AdminPanel from './components/AdminPanel';
 import { apiFetch } from './utils';
 
@@ -25,7 +26,7 @@ export default function App() {
   // Read tab from URL hash on load, default to 'onboarding'
   const getTabFromHash = () => {
     const hash = window.location.hash.replace('#', '');
-    const valid = ['onboarding', 'home', 'calculator', 'simulator', 'treaties', 'corridors', 'admin'];
+    const valid = ['onboarding', 'services', 'home', 'calculator', 'simulator', 'treaties', 'corridors', 'admin'];
     return valid.includes(hash) ? hash : 'onboarding';
   };
 
@@ -127,6 +128,11 @@ export default function App() {
                 showToast={showToast}
                 user={user}
               />
+            </motion.div>
+          )}
+          {activeTab === 'services' && (
+            <motion.div key="services" {...pageVariants}>
+              <ServicesPage onNavigateTab={changeTab} onOpenAuth={() => setAuthOpen(true)} />
             </motion.div>
           )}
           {activeTab === 'calculator' && (

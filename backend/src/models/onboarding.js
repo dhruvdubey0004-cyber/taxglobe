@@ -18,6 +18,22 @@ const onboardingSchema = new mongoose.Schema(
         annualVolume: { type: String, default: '$10k-$50k' },
         mapped_corridors: { type: [String], default: ['India -> USA'] },
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+
+        // Service Enquiry Specific Fields
+        isServiceEnquiry: { type: Boolean, default: false },
+        serviceCode: { type: String, default: '' },
+        serviceName: { type: String, default: '' },
+        servicePrice: { type: String, default: '' },
+        companyName: { type: String, default: '' },
+        monthlyCrossBorderIncome: { type: String, default: '' },
+        panNumber: { type: String, default: '' },
+        filingNeeded: { type: [String], default: [] },
+        remittanceAmount: { type: String, default: '' },
+        preferredJurisdiction: { type: String, default: '' },
+        annualTurnover: { type: String, default: '' },
+        status: { type: String, default: 'Pending' },
+        notes: { type: String, default: '' },
+
         createdAt: { type: Date, default: Date.now }
     },
     { collection: 'onboarding' } // Explicitly matches the exact MongoDB collection
