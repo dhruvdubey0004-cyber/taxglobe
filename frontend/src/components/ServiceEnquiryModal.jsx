@@ -247,7 +247,7 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
                       <input
                         type="text"
                         required
-                        placeholder="Rajesh Kumar"
+                        placeholder="Enter your full name"
                         value={formData.name}
                         onChange={e => setFormData({ ...formData, name: e.target.value })}
                         className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 bg-white"
@@ -264,7 +264,7 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
                       <input
                         type="email"
                         required
-                        placeholder="rajesh@company.com"
+                        placeholder="Enter your email"
                         value={formData.email}
                         onChange={e => setFormData({ ...formData, email: e.target.value })}
                         className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 bg-white"
@@ -283,7 +283,7 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
                       <input
                         type="tel"
                         required
-                        placeholder="+91 98765 43210"
+                        placeholder="Enter your phone number"
                         value={formData.phone}
                         onChange={e => setFormData({ ...formData, phone: e.target.value })}
                         className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 bg-white"
@@ -300,7 +300,7 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
                       <input
                         type="text"
                         required
-                        placeholder="Acme Global Technologies"
+                        placeholder="Enter your company/entity name"
                         value={formData.companyName}
                         onChange={e => setFormData({ ...formData, companyName: e.target.value })}
                         className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 bg-white"

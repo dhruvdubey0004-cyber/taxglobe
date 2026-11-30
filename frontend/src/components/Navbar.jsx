@@ -42,13 +42,13 @@ export default function Navbar({
 
   return (
     <header className="sticky top-0 z-40 backdrop-blur-xl bg-white/85 border-b border-gray-200/60 shadow-[0_2px_15px_-4px_rgba(0,0,0,0.05)] transition-all">
-      <div className="max-w-7xl mx-auto px-3 sm:px-6">
-        <div className="flex items-center justify-between h-16 gap-2 sm:gap-3">
+      <div className="max-w-[1440px] mx-auto px-3 sm:px-5">
+        <div className="flex items-center justify-between h-16 gap-2">
 
           {/* 1. Left: Brand Logo */}
           <button
             onClick={() => setActiveTab('home')}
-            className="flex items-center gap-2 sm:gap-2.5 shrink-0 text-left group transition-transform active:scale-95"
+            className="flex items-center gap-2 shrink-0 text-left group transition-transform active:scale-95"
           >
             <div className="w-8 h-8 sm:w-9 sm:h-9 bg-gradient-to-br from-emerald-500 via-teal-500 to-emerald-600 rounded-xl flex items-center justify-center shadow-md shadow-emerald-500/20 group-hover:shadow-emerald-500/30 transition-shadow">
               <Globe className="w-4 h-4 sm:w-5 sm:h-5 text-white" />
@@ -62,21 +62,21 @@ export default function Navbar({
                   DTAA
                 </span>
               </div>
-              <p className="hidden sm:block text-[11px] text-gray-400 font-medium leading-none mt-1">
+              <p className="hidden 2xl:block text-[11px] text-gray-400 font-medium leading-none mt-1">
                 Cross-Border Optimization
               </p>
             </div>
           </button>
 
           {/* 2. Center: Desktop Segmented Floating Navigation */}
-          <nav className="hidden xl:flex items-center bg-gray-100/80 p-1 rounded-full border border-gray-200/60 shadow-inner">
+          <nav className="hidden xl:flex items-center bg-gray-100/80 p-1 rounded-full border border-gray-200/60 shadow-inner min-w-0 overflow-x-auto scrollbar-none">
             {tabs.map(({ id, label, icon: Icon }) => {
               const isActive = activeTab === id;
               return (
                 <button
                   key={id}
                   onClick={() => setActiveTab(id)}
-                  className={`relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 whitespace-nowrap ${
+                  className={`relative flex items-center gap-1.5 px-2.5 2xl:px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all duration-200 whitespace-nowrap shrink-0 ${
                     isActive
                       ? 'text-gray-900'
                       : 'text-gray-500 hover:text-gray-900 hover:bg-gray-200/50'
@@ -121,7 +121,7 @@ export default function Navbar({
             {/* Start Onboarding Button (Tablet/Desktop) */}
             <button
               onClick={() => setActiveTab('onboarding')}
-              className="hidden md:inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-500 text-emerald-800 hover:text-white border border-emerald-200 hover:border-emerald-500 text-xs font-bold px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-full shadow-xs hover:shadow-md transition-all active:scale-95"
+              className="hidden md:inline-flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-500 text-emerald-800 hover:text-white border border-emerald-200 hover:border-emerald-500 text-xs font-bold px-2.5 py-1.5 rounded-full shadow-xs hover:shadow-md transition-all active:scale-95 whitespace-nowrap"
             >
               <Sparkles className="w-3.5 h-3.5" />
               <span>Quick Setup</span>

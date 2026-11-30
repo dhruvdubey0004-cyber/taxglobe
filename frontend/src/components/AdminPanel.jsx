@@ -6,7 +6,7 @@ import {
   Lock, TrendingUp, Filter, Phone, Mail, ChevronRight, Shield,
   UserPlus, Plus, X, Loader2, Eye, ArrowRight, ArrowLeftRight,
   DollarSign, Sparkles, Building2, MapPin, Settings, Calculator,
-  Edit2, Save, PlusCircle, ArrowUpDown, StickyNote
+  Edit2, Save, PlusCircle, ArrowUpDown, StickyNote, Download
 } from 'lucide-react';
 import { apiFetch, formatCurrency } from '../utils';
 
@@ -68,6 +68,53 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
   const [simulationList, setSimulationList] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
+
+  // ── Filter States for Users, Leads, and Simulations ─────────────
+  const [userRoleFilter, setUserRoleFilter] = useState('All');
+  const [leadRoleFilter, setLeadRoleFilter] = useState('All');
+  const [leadSegmentFilter, setLeadSegmentFilter] = useState('All');
+  const [leadCorridorFilter, setLeadCorridorFilter] = useState('All');
+  const [serviceLeadPkgFilter, setServiceLeadPkgFilter] = useState('All');
+  const [serviceLeadStatusFilter, setServiceLeadStatusFilter] = useState('All');
+  const [simCorridorFilter, setSimCorridorFilter] = useState('All');
+  const [simIncomeFilter, setSimIncomeFilter] = useState('All');
+
+  function resetAllFilters() {
+    setSearchQuery('');
+    setUserRoleFilter('All');
+    setLeadRoleFilter('All');
+    setLeadSegmentFilter('All');
+    setLeadCorridorFilter('All');
+    setServiceLeadPkgFilter('All');
+    setServiceLeadStatusFilter('All');
+    setSimCorridorFilter('All');
+    setSimIncomeFilter('All');
+  }
+
+  function exportToCSV(filename, headers, rows) {
+    if (!rows || rows.length === 0) {
+      showToast?.('No matching records to export', 'error');
+      return;
+    }
+    const escapeCell = (val) => {
+      const str = val === null || val === undefined ? '' : String(val);
+      return `"${str.replace(/"/g, '""')}"`;
+    };
+    const csvLines = [
+      headers.map(escapeCell).join(','),
+      ...rows.map(row => row.map(escapeCell).join(','))
+    ];
+    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `${filename}_${new Date().toISOString().slice(0, 10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    showToast?.(`Exported ${rows.length} record${rows.length === 1 ? '' : 's'} to CSV`, 'success');
+  }
 
   // ── NEW: Services, Corridors, Calculator Rules state ─────────────
   const [servicesList, setServicesList] = useState([]);
@@ -453,7 +500,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
           return (
             <button
               key={id}
-              onClick={() => { setActiveSubTab(id); setSearchQuery(''); }}
+              onClick={() => { setActiveSubTab(id); resetAllFilters(); }}
               className={`flex items-center gap-2 px-4 py-2.5 rounded-2xl text-xs sm:text-sm font-bold whitespace-nowrap transition-all border ${
                 isActive
                   ? 'bg-emerald-600 text-white border-emerald-600 shadow-md shadow-emerald-500/20'
@@ -572,11 +619,23 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
       )}
 
       {/* 2. USERS TAB */}
-      {activeSubTab === 'users' && (
+      {activeSubTab === 'users' && (() => {
+        const filteredUsers = usersList.filter(u => {
+          const matchesSearch =
+            !searchQuery ||
+            u.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+            u.email?.toLowerCase().includes(searchQuery.toLowerCase());
+          const matchesRole = userRoleFilter === 'All' || (u.role || 'User') === userRoleFilter;
+          return matchesSearch && matchesRole;
+        });
+
+        return (
         <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
-              <h3 className="text-lg font-bold text-gray-900">Registered Users</h3>
+              <h3 className="text-lg font-bold text-gray-900">
+                Registered Users <span className="text-xs font-semibold text-gray-400">({filteredUsers.length} shown)</span>
+              </h3>
               <p className="text-xs text-gray-500">Manage user roles and platform access credentials.</p>
             </div>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -587,9 +646,48 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   placeholder="Search by name or email..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  className="input-field pl-9 py-2 text-xs w-48 sm:w-60"
+                  className="input-field pl-9 py-2 text-xs w-48 sm:w-56"
                 />
               </div>
+              <div className="relative flex items-center">
+                <Filter className="w-3.5 h-3.5 text-gray-400 absolute left-3 pointer-events-none" />
+                <select
+                  value={userRoleFilter}
+                  onChange={e => setUserRoleFilter(e.target.value)}
+                  className="w-auto bg-white/90 border border-gray-200 rounded-xl pl-8 pr-7 py-2 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                >
+                  <option value="All">All Roles</option>
+                  <option value="User">User</option>
+                  <option value="Founder">Founder</option>
+                  <option value="CA">CA</option>
+                  <option value="Admin">Admin</option>
+                </select>
+              </div>
+              {(searchQuery || userRoleFilter !== 'All') && (
+                <button
+                  onClick={() => { setSearchQuery(''); setUserRoleFilter('All'); }}
+                  className="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2.5 py-2 rounded-xl hover:bg-gray-100 transition-colors"
+                >
+                  Clear
+                </button>
+              )}
+              <button
+                onClick={() => exportToCSV(
+                  'taxglobe_users',
+                  ['Name', 'Email', 'Role', 'Joined Date'],
+                  filteredUsers.map(u => [
+                    u.name || '',
+                    u.email || '',
+                    u.role || 'User',
+                    u.createdAt ? new Date(u.createdAt).toLocaleDateString() : ''
+                  ])
+                )}
+                className="btn-secondary py-2 px-3 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap"
+                title="Export filtered users to CSV"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Export CSV</span>
+              </button>
               <button
                 onClick={() => setShowAddUserModal(true)}
                 className="btn-primary py-2 px-3.5 text-xs flex items-center gap-1.5 shadow-sm whitespace-nowrap"
@@ -612,13 +710,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {usersList
-                  .filter(u =>
-                    !searchQuery ||
-                    u.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-                    u.email?.toLowerCase().includes(searchQuery.toLowerCase())
-                  )
-                  .map(u => (
+                {filteredUsers.map(u => (
                     <tr key={u._id} className="hover:bg-gray-50/60 transition-colors">
                       <td className="py-3 px-3">
                         <div className="flex items-center gap-2">
@@ -657,34 +749,167 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   ))}
               </tbody>
             </table>
+            {filteredUsers.length === 0 && (
+              <div className="text-center py-8 text-gray-400 text-xs">
+                No users match your search or role filter.
+              </div>
+            )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* 3. ONBOARDING LEADS TAB */}
-      {activeSubTab === 'onboarding' && (
+      {activeSubTab === 'onboarding' && (() => {
+        const segmentOptions = Array.from(new Set(
+          pureOnboardingList.map(i => i.serviceType || i.businessType || 'Software / SaaS').filter(Boolean)
+        )).sort();
+
+        const corridorOptions = Array.from(new Set(
+          pureOnboardingList.flatMap(i => {
+            const resCountry = i.residenceCountry || i.country || 'India';
+            const clients = Array.isArray(i.clientCountries) && i.clientCountries.length > 0 ? i.clientCountries : ['USA'];
+            return Array.isArray(i.mapped_corridors) && i.mapped_corridors.length > 0
+              ? i.mapped_corridors
+              : [`${resCountry} -> ${clients[0] || 'USA'}`];
+          }).filter(Boolean)
+        )).sort();
+
+        const filteredLeads = pureOnboardingList.filter(item => {
+          const resCountry = item.residenceCountry || item.country || 'India';
+          const clients = Array.isArray(item.clientCountries) && item.clientCountries.length > 0 ? item.clientCountries : ['USA'];
+          const corridors = Array.isArray(item.mapped_corridors) && item.mapped_corridors.length > 0
+            ? item.mapped_corridors
+            : [`${resCountry} -> ${clients[0] || 'USA'}`];
+          const segment = item.serviceType || item.businessType || 'Software / SaaS';
+          const role = item.role || 'User';
+
+          const matchesRole = leadRoleFilter === 'All' || role === leadRoleFilter;
+          const matchesSegment = leadSegmentFilter === 'All' || segment === leadSegmentFilter;
+          const matchesCorridor = leadCorridorFilter === 'All' || corridors.includes(leadCorridorFilter);
+
+          if (!matchesRole || !matchesSegment || !matchesCorridor) return false;
+          if (!searchQuery) return true;
+          const q = searchQuery.toLowerCase();
+          return (
+            item.name?.toLowerCase().includes(q) ||
+            item.email?.toLowerCase().includes(q) ||
+            item.role?.toLowerCase().includes(q) ||
+            item.country?.toLowerCase().includes(q) ||
+            item.residenceCountry?.toLowerCase().includes(q) ||
+            item.serviceType?.toLowerCase().includes(q) ||
+            item.businessType?.toLowerCase().includes(q) ||
+            item.primaryCurrency?.toLowerCase().includes(q) ||
+            item.flowDirection?.toLowerCase().includes(q) ||
+            item.annualVolume?.toLowerCase().includes(q) ||
+            item.monthlyBilling?.toLowerCase().includes(q) ||
+            clients.some(c => c.toLowerCase().includes(q)) ||
+            corridors.some(m => m.toLowerCase().includes(q))
+          );
+        });
+
+        const hasActiveFilter = searchQuery || leadRoleFilter !== 'All' || leadSegmentFilter !== 'All' || leadCorridorFilter !== 'All';
+
+        return (
         <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-gray-900">Onboarding Submissions</h3>
-                <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-emerald-200">
-                  Step 1, 2 & 3 Profile Captured
-                </span>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold text-gray-900">Onboarding Submissions</h3>
+                  <span className="text-xs bg-emerald-100 text-emerald-800 font-bold px-2 py-0.5 rounded-full border border-emerald-200">
+                    {filteredLeads.length} of {pureOnboardingList.length} Shown
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Every prospect who submitted cross-border tax onboarding setup, including Step 3 corridor mappings.
+                </p>
               </div>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Every prospect who submitted cross-border tax onboarding setup, including Step 3 corridor mappings.
-              </p>
+              <button
+                onClick={() => exportToCSV(
+                  'taxglobe_onboarding_leads',
+                  ['Name', 'Role', 'Email', 'Phone', 'OTP Status', 'Segment / Service', 'Residence Country', 'Client Countries', 'Mapped Corridors', 'Flow Direction', 'Currency', 'Annual Volume', 'Date'],
+                  filteredLeads.map(item => {
+                    const resCountry = item.residenceCountry || item.country || 'India';
+                    const clients = Array.isArray(item.clientCountries) && item.clientCountries.length > 0 ? item.clientCountries : ['USA'];
+                    const corridors = Array.isArray(item.mapped_corridors) && item.mapped_corridors.length > 0 ? item.mapped_corridors : [`${resCountry} -> ${clients[0] || 'USA'}`];
+                    return [
+                      item.name || '',
+                      item.role || 'User',
+                      item.email || '',
+                      item.phone || '',
+                      item.emailVerified ? 'Verified' : 'Pending',
+                      item.serviceType || item.businessType || 'Software / SaaS',
+                      resCountry,
+                      clients.join('; '),
+                      corridors.join('; '),
+                      item.flowDirection || 'I receive money from abroad',
+                      item.primaryCurrency || 'USD',
+                      item.annualVolume || item.monthlyBilling || '$10k-$50k',
+                      item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''
+                    ];
+                  })
+                )}
+                className="btn-secondary py-2 px-3.5 text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Export CSV</span>
+              </button>
             </div>
-            <div className="relative">
-              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search leads, corridors, countries..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="input-field pl-9 py-2 text-xs w-72"
-              />
+
+            {/* Search & Filter Bar */}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search leads, corridors, countries..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="input-field pl-9 py-2 text-xs w-full"
+                />
+              </div>
+              <div className="relative flex items-center">
+                <Filter className="w-3.5 h-3.5 text-gray-400 absolute left-3 pointer-events-none" />
+                <select
+                  value={leadRoleFilter}
+                  onChange={e => setLeadRoleFilter(e.target.value)}
+                  className="w-auto bg-white/90 border border-gray-200 rounded-xl pl-8 pr-7 py-2 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                >
+                  <option value="All">All Roles</option>
+                  <option value="User">User</option>
+                  <option value="Founder">Founder</option>
+                  <option value="CA">CA</option>
+                </select>
+              </div>
+              <select
+                value={leadSegmentFilter}
+                onChange={e => setLeadSegmentFilter(e.target.value)}
+                className="w-auto bg-white/90 border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              >
+                <option value="All">All Segments</option>
+                {segmentOptions.map(seg => (
+                  <option key={seg} value={seg}>{seg}</option>
+                ))}
+              </select>
+              <select
+                value={leadCorridorFilter}
+                onChange={e => setLeadCorridorFilter(e.target.value)}
+                className="w-auto bg-white/90 border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              >
+                <option value="All">All Corridors</option>
+                {corridorOptions.map(cor => (
+                  <option key={cor} value={cor}>{cor}</option>
+                ))}
+              </select>
+              {hasActiveFilter && (
+                <button
+                  onClick={() => { setSearchQuery(''); setLeadRoleFilter('All'); setLeadSegmentFilter('All'); setLeadCorridorFilter('All'); }}
+                  className="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2.5 py-2 rounded-xl hover:bg-gray-100 transition-colors"
+                >
+                  Clear Filters
+                </button>
+              )}
             </div>
           </div>
 
@@ -705,27 +930,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {pureOnboardingList
-                  .filter(item => {
-                    if (!searchQuery) return true;
-                    const q = searchQuery.toLowerCase();
-                    return (
-                      item.name?.toLowerCase().includes(q) ||
-                      item.email?.toLowerCase().includes(q) ||
-                      item.role?.toLowerCase().includes(q) ||
-                      item.country?.toLowerCase().includes(q) ||
-                      item.residenceCountry?.toLowerCase().includes(q) ||
-                      item.serviceType?.toLowerCase().includes(q) ||
-                      item.businessType?.toLowerCase().includes(q) ||
-                      item.primaryCurrency?.toLowerCase().includes(q) ||
-                      item.flowDirection?.toLowerCase().includes(q) ||
-                      item.annualVolume?.toLowerCase().includes(q) ||
-                      item.monthlyBilling?.toLowerCase().includes(q) ||
-                      (Array.isArray(item.clientCountries) && item.clientCountries.some(c => c.toLowerCase().includes(q))) ||
-                      (Array.isArray(item.mapped_corridors) && item.mapped_corridors.some(m => m.toLowerCase().includes(q)))
-                    );
-                  })
-                  .map(item => {
+                {filteredLeads.map(item => {
                     const resCountry = item.residenceCountry || item.country || 'India';
                     const clients = Array.isArray(item.clientCountries) && item.clientCountries.length > 0
                       ? item.clientCountries
@@ -895,39 +1100,132 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   })}
               </tbody>
             </table>
-            {pureOnboardingList.length === 0 && (
+            {filteredLeads.length === 0 && (
               <div className="text-center py-10 text-gray-400 text-xs">
-                No onboarding profile submissions found.
+                {pureOnboardingList.length === 0 ? 'No onboarding profile submissions found.' : 'No onboarding leads match your selected filters.'}
               </div>
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* 4. SERVICE LEADS TAB */}
-      {activeSubTab === 'service-leads' && (
+      {activeSubTab === 'service-leads' && (() => {
+        const pkgOptions = Array.from(new Set([
+          'SRV-01',
+          'SRV-02',
+          'SRV-03',
+          ...servicesList.map(s => s.code),
+          ...serviceLeadsList.map(i => i.serviceCode),
+        ].filter(Boolean))).sort();
+        const filteredServiceLeads = serviceLeadsList.filter(item => {
+          const matchesPkg = serviceLeadPkgFilter === 'All' || item.serviceCode === serviceLeadPkgFilter;
+          const matchesStatus = serviceLeadStatusFilter === 'All' || (item.status || 'Pending') === serviceLeadStatusFilter;
+          if (!matchesPkg || !matchesStatus) return false;
+          if (!searchQuery) return true;
+          const q = searchQuery.toLowerCase();
+          return (
+            item.name?.toLowerCase().includes(q) ||
+            item.email?.toLowerCase().includes(q) ||
+            item.phone?.toLowerCase().includes(q) ||
+            item.companyName?.toLowerCase().includes(q) ||
+            item.serviceCode?.toLowerCase().includes(q) ||
+            item.serviceName?.toLowerCase().includes(q) ||
+            item.panNumber?.toLowerCase().includes(q) ||
+            item.preferredJurisdiction?.toLowerCase().includes(q) ||
+            item.monthlyCrossBorderIncome?.toLowerCase().includes(q) ||
+            item.businessType?.toLowerCase().includes(q) ||
+            item.annualTurnover?.toLowerCase().includes(q) ||
+            (Array.isArray(item.filingNeeded) && item.filingNeeded.some(f => f.toLowerCase().includes(q)))
+          );
+        });
+        const hasActiveFilter = searchQuery || serviceLeadPkgFilter !== 'All' || serviceLeadStatusFilter !== 'All';
+
+        return (
         <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-gray-900">Direct Service Enquiries & Leads</h3>
-                <span className="text-xs bg-purple-100 text-purple-800 font-bold px-2 py-0.5 rounded-full border border-purple-200">
-                  {serviceLeadsList.length} Inbound Requests
-                </span>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-lg font-bold text-gray-900">Direct Service Enquiries & Leads</h3>
+                  <span className="text-xs bg-purple-100 text-purple-800 font-bold px-2 py-0.5 rounded-full border border-purple-200">
+                    {filteredServiceLeads.length} of {serviceLeadsList.length} Requests
+                  </span>
+                </div>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Inbound requests submitted from the /services pricing cards (SRV-01, SRV-02, SRV-03).
+                </p>
               </div>
-              <p className="text-xs text-gray-500 mt-0.5">
-                Inbound requests submitted from the /services pricing cards (SRV-01, SRV-02, SRV-03).
-              </p>
+              <button
+                onClick={() => exportToCSV(
+                  'taxglobe_service_leads',
+                  ['Name', 'Company', 'Service Code', 'Service Name', 'Email', 'Phone', 'Package Fee', 'Status', 'Notes', 'Date'],
+                  filteredServiceLeads.map(item => [
+                    item.name || '',
+                    item.companyName || '',
+                    item.serviceCode || '',
+                    item.serviceName || '',
+                    item.email || '',
+                    item.phone || '',
+                    item.servicePrice || '',
+                    item.status || 'Pending',
+                    item.notes || '',
+                    item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''
+                  ])
+                )}
+                className="btn-secondary py-2 px-3.5 text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Export CSV</span>
+              </button>
             </div>
-            <div className="relative">
-              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search by client, service, PAN, company..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="input-field pl-9 py-2 text-xs w-72"
-              />
+
+            {/* Search & Filter Bar */}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search by client, service, PAN, company..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="input-field pl-9 py-2 text-xs w-full"
+                />
+              </div>
+              <div className="relative flex items-center">
+                <Filter className="w-3.5 h-3.5 text-gray-400 absolute left-3 pointer-events-none" />
+                <select
+                  value={serviceLeadPkgFilter}
+                  onChange={e => setServiceLeadPkgFilter(e.target.value)}
+                  className="w-auto bg-white/90 border border-gray-200 rounded-xl pl-8 pr-7 py-2 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                >
+                  <option value="All">All Packages</option>
+                  {pkgOptions.map(code => (
+                    <option key={code} value={code}>{code}</option>
+                  ))}
+                </select>
+              </div>
+              <select
+                value={serviceLeadStatusFilter}
+                onChange={e => setServiceLeadStatusFilter(e.target.value)}
+                className="w-auto bg-white/90 border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              >
+                <option value="All">All Statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="New">New</option>
+                <option value="Contacted">Contacted</option>
+                <option value="Paid">Paid</option>
+                <option value="Closed">Closed</option>
+              </select>
+              {hasActiveFilter && (
+                <button
+                  onClick={() => { setSearchQuery(''); setServiceLeadPkgFilter('All'); setServiceLeadStatusFilter('All'); }}
+                  className="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2.5 py-2 rounded-xl hover:bg-gray-100 transition-colors"
+                >
+                  Clear Filters
+                </button>
+              )}
             </div>
           </div>
 
@@ -946,26 +1244,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {serviceLeadsList
-                  .filter(item => {
-                    if (!searchQuery) return true;
-                    const q = searchQuery.toLowerCase();
-                    return (
-                      item.name?.toLowerCase().includes(q) ||
-                      item.email?.toLowerCase().includes(q) ||
-                      item.phone?.toLowerCase().includes(q) ||
-                      item.companyName?.toLowerCase().includes(q) ||
-                      item.serviceCode?.toLowerCase().includes(q) ||
-                      item.serviceName?.toLowerCase().includes(q) ||
-                      item.panNumber?.toLowerCase().includes(q) ||
-                      item.preferredJurisdiction?.toLowerCase().includes(q) ||
-                      item.monthlyCrossBorderIncome?.toLowerCase().includes(q) ||
-                      item.businessType?.toLowerCase().includes(q) ||
-                      item.annualTurnover?.toLowerCase().includes(q) ||
-                      (Array.isArray(item.filingNeeded) && item.filingNeeded.some(f => f.toLowerCase().includes(q)))
-                    );
-                  })
-                  .map(item => (
+                {filteredServiceLeads.map(item => (
                     <tr
                       key={item._id}
                       className="hover:bg-purple-50/40 transition-colors cursor-pointer group"
@@ -1075,8 +1354,8 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                       </td>
 
                       {/* Action Status */}
-                      <td className="py-3 px-3 whitespace-nowrap" onClick={e => e.stopPropagation()}>
-                        <div className="space-y-1.5">
+                      <td className="py-3 px-3 whitespace-nowrap min-w-[150px]" onClick={e => e.stopPropagation()}>
+                        <div className="space-y-1.5 min-w-[140px]">
                           <select
                             value={item.status || 'Pending'}
                             onChange={e => handleUpdateLeadStatus(item._id, 'status', e.target.value)}
@@ -1136,14 +1415,15 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   ))}
               </tbody>
             </table>
-            {serviceLeadsList.length === 0 && (
+            {filteredServiceLeads.length === 0 && (
               <div className="text-center py-12 text-gray-400 text-xs">
-                No service enquiries submitted yet.
+                {serviceLeadsList.length === 0 ? 'No service enquiries submitted yet.' : 'No service leads match your selected filters.'}
               </div>
             )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* STEP 3 ONBOARDING DETAILS MODAL */}
       <AnimatePresence>
@@ -1605,22 +1885,118 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
       )}
 
       {/* 6. SIMULATIONS TAB */}
-      {activeSubTab === 'simulations' && (
+      {activeSubTab === 'simulations' && (() => {
+        const simCorridorOptions = Array.from(new Set(
+          simulationList.map(s => {
+            const fromCode = (s.from || s.inputs?.from_country || s.inputs?.from || 'IN').toUpperCase();
+            const toCode = (s.to || s.inputs?.to_country || s.inputs?.to || 'Global').toUpperCase();
+            return `${fromCode} -> ${toCode}`;
+          })
+        )).sort();
+
+        const simIncomeOptions = Array.from(new Set(
+          simulationList.map(s => s.incomeType || s.inputs?.income_type || s.structureType || 'Royalty')
+        )).sort();
+
+        const filteredSimulations = simulationList.filter(s => {
+          const fromCode = (s.from || s.inputs?.from_country || s.inputs?.from || 'IN').toUpperCase();
+          const toCode = (s.to || s.inputs?.to_country || s.inputs?.to || 'Global').toUpperCase();
+          const corridorKey = `${fromCode} -> ${toCode}`;
+          const income = s.incomeType || s.inputs?.income_type || s.structureType || 'Royalty';
+
+          const matchesCorridor = simCorridorFilter === 'All' || corridorKey === simCorridorFilter;
+          const matchesIncome = simIncomeFilter === 'All' || income === simIncomeFilter;
+          if (!matchesCorridor || !matchesIncome) return false;
+          if (!searchQuery) return true;
+          const q = searchQuery.toLowerCase();
+          return (
+            corridorKey.toLowerCase().includes(q) ||
+            (s.corridor || '').toLowerCase().includes(q) ||
+            income.toLowerCase().includes(q)
+          );
+        });
+        const hasActiveFilter = searchQuery || simCorridorFilter !== 'All' || simIncomeFilter !== 'All';
+
+        return (
         <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <h3 className="text-lg font-bold text-gray-900">User Structure Simulations ({simulationList.length})</h3>
-              <p className="text-xs text-gray-500">HoldCo & cross-border structure calculations executed by users.</p>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-gray-900">
+                  User Structure Simulations <span className="text-xs font-semibold text-gray-400">({filteredSimulations.length} of {simulationList.length})</span>
+                </h3>
+                <p className="text-xs text-gray-500">HoldCo & cross-border structure calculations executed by users.</p>
+              </div>
+              <button
+                onClick={() => exportToCSV(
+                  'taxglobe_simulations',
+                  ['From Country', 'To Country', 'Income Type', 'Amount', 'Estimated Savings', 'Date'],
+                  filteredSimulations.map(s => {
+                    const fromCode = (s.from || s.inputs?.from_country || s.inputs?.from || 'IN').toUpperCase();
+                    const toCode = (s.to || s.inputs?.to_country || s.inputs?.to || 'Global').toUpperCase();
+                    const income = s.incomeType || s.inputs?.income_type || s.structureType || 'Royalty';
+                    const savings = s.savings ?? s.totalSavings ?? s.output?.savings ?? 0;
+                    const amount = s.amount ?? s.inputs?.amount ?? s.inputs?.gross_income ?? 0;
+                    return [
+                      fromCode,
+                      toCode,
+                      income,
+                      amount,
+                      savings,
+                      s.createdAt ? new Date(s.createdAt).toLocaleDateString() : ''
+                    ];
+                  })
+                )}
+                className="btn-secondary py-2 px-3.5 text-xs font-bold flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap"
+              >
+                <Download className="w-3.5 h-3.5 text-emerald-600" />
+                <span>Export CSV</span>
+              </button>
             </div>
-            <div className="relative">
-              <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search simulations..."
-                value={searchQuery}
-                onChange={e => setSearchQuery(e.target.value)}
-                className="input-field pl-9 py-2 text-xs w-64"
-              />
+
+            {/* Search & Filter Bar */}
+            <div className="flex flex-wrap items-center gap-2.5 pt-1">
+              <div className="relative flex-1 min-w-[200px] max-w-xs">
+                <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  placeholder="Search simulations..."
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                  className="input-field pl-9 py-2 text-xs w-full"
+                />
+              </div>
+              <div className="relative flex items-center">
+                <Filter className="w-3.5 h-3.5 text-gray-400 absolute left-3 pointer-events-none" />
+                <select
+                  value={simCorridorFilter}
+                  onChange={e => setSimCorridorFilter(e.target.value)}
+                  className="w-auto bg-white/90 border border-gray-200 rounded-xl pl-8 pr-7 py-2 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+                >
+                  <option value="All">All Corridors</option>
+                  {simCorridorOptions.map(cor => (
+                    <option key={cor} value={cor}>{cor}</option>
+                  ))}
+                </select>
+              </div>
+              <select
+                value={simIncomeFilter}
+                onChange={e => setSimIncomeFilter(e.target.value)}
+                className="w-auto bg-white/90 border border-gray-200 rounded-xl px-3 py-2 text-xs font-semibold text-gray-700 focus:outline-none focus:ring-2 focus:ring-emerald-400"
+              >
+                <option value="All">All Income Types</option>
+                {simIncomeOptions.map(inc => (
+                  <option key={inc} value={inc}>{inc}</option>
+                ))}
+              </select>
+              {hasActiveFilter && (
+                <button
+                  onClick={() => { setSearchQuery(''); setSimCorridorFilter('All'); setSimIncomeFilter('All'); }}
+                  className="text-xs font-semibold text-gray-500 hover:text-gray-800 px-2.5 py-2 rounded-xl hover:bg-gray-100 transition-colors"
+                >
+                  Clear Filters
+                </button>
+              )}
             </div>
           </div>
 
@@ -1635,15 +2011,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
-                {simulationList
-                  .filter(s => {
-                    if (!searchQuery) return true;
-                    const q = searchQuery.toLowerCase();
-                    const corridor = (s.corridor || '').toLowerCase();
-                    const income = (s.incomeType || s.structureType || '').toLowerCase();
-                    return corridor.includes(q) || income.includes(q);
-                  })
-                  .map(s => {
+                {filteredSimulations.map(s => {
                     const fromCode = (s.from || s.inputs?.from_country || s.inputs?.from || 'IN').toUpperCase();
                     const toCode = (s.to || s.inputs?.to_country || s.inputs?.to || 'Global').toUpperCase();
                     const fromC = getCountryDetails(fromCode);
@@ -1684,9 +2052,15 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   })}
               </tbody>
             </table>
+            {filteredSimulations.length === 0 && (
+              <div className="text-center py-8 text-gray-400 text-xs">
+                No simulations match your selected filters.
+              </div>
+            )}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ── 7. SERVICES & PRICING MANAGEMENT TAB ── */}
       {activeSubTab === 'services-mgmt' && (
