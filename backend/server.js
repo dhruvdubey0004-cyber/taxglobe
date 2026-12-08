@@ -1,8 +1,15 @@
 const express = require('express');
 const mongoose = require('mongoose');
 const cors = require('cors');
+const helmet = require('helmet');
 require('dotenv').config();
 
+const {
+  sanitizeInput,
+  issueCsrfToken,
+  verifyCsrfToken,
+  apiRateLimiter,
+} = require('./src/middleware/security');
 const authRoutes = require('./src/routes/auth');
 const calcRoutes = require('./src/routes/calculator');
 const treatyRoutes = require('./src/routes/treaty');
@@ -12,17 +19,65 @@ const chatRoutes = require('./src/routes/chat');
 const onboardingRoutes = require('./src/routes/onboarding');
 const otpRoutes = require('./src/routes/otp');
 const adminRoutes = require('./src/routes/admin');
+const securityFeaturesRoutes = require('./src/routes/securityFeatures');
 
 const app = express();
 
-// Middleware
-app.use(cors());
-app.use(express.json());
+app.set('trust proxy', 1);
 
-// Disable query buffering globally so Mongoose immediately alerts if DB is disconnected instead of hanging 10000ms
+// #1 HTTPS Enforcement in production (Vercel handles SSL; redirect plain HTTP if forwarded)
+app.use((req, res, next) => {
+  if (
+    process.env.NODE_ENV === 'production' &&
+    req.headers['x-forwarded-proto'] &&
+    req.headers['x-forwarded-proto'] !== 'https'
+  ) {
+    return res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
+  }
+  next();
+});
+
+// Security headers + HSTS (SSL enforcement)
+app.use(helmet({
+  hsts: {
+    maxAge: 31536000,
+    includeSubDomains: true,
+    preload: true,
+  },
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
+}));
+
+// Strict CORS whitelist (whitelisted web origins + native/no-Origin clients; allows *.vercel.app if configured)
+const envOrigins = (process.env.ALLOWED_ORIGINS || '')
+  .split(',')
+  .map(o => o.trim())
+  .filter(Boolean);
+const allowedOrigins = new Set([
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'https://taxglobe-oowe.vercel.app',
+  ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL.trim()] : []),
+  ...envOrigins,
+]);
+
+app.use(cors({
+  origin: (origin, callback) => {
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.has(origin)) return callback(null, true);
+    return callback(new Error('Origin not allowed by CORS policy'));
+  },
+  credentials: true,
+}));
+
+// Body limit + global XSS/NoSQL injection sanitization
+app.use(express.json({ limit: '100kb' }));
+app.use(sanitizeInput);
+app.use('/api', apiRateLimiter);
+
+// Mongoose prepared/sanitized filters & immediate fail when DB disconnected
 mongoose.set('bufferCommands', false);
+mongoose.set('sanitizeFilter', true);
 
-// Serverless MongoDB Connection Cache (Vercel-ready)
 let cached = global.mongoose;
 if (!cached) {
   cached = global.mongoose = { conn: null, promise: null };
@@ -35,7 +90,7 @@ async function connectDB() {
 
   const uri = process.env.MONGO_URI;
   if (!uri) {
-    throw new Error('MONGO_URI is missing in environment variables.');
+    throw new Error('Database URI missing');
   }
 
   if (!cached.promise) {
@@ -59,22 +114,34 @@ async function connectDB() {
   return cached.conn;
 }
 
-// Ensure DB connection before processing database routes
+// #6 CSRF Token endpoint
+app.get('/api/csrf-token', issueCsrfToken);
+
+app.get('/', (req, res) => {
+  res.json({ message: 'TaxGlobe API Running', status: 'OK' });
+});
+
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'OK', timestamp: new Date() });
+});
+
 app.use(async (req, res, next) => {
-  if (req.path === '/' || req.path === '/api/health') {
+  if (req.path === '/' || req.path === '/api/health' || req.path === '/api/csrf-token') {
     return next();
   }
-
   try {
     await connectDB();
     next();
-  } catch (err) {
-    console.error('Database connection error:', err.message);
+  } catch {
     return res.status(500).json({
-      message: `Database Connection Error: ${err.message}. If deployed on Vercel, check that MONGO_URI is set in Vercel and 0.0.0.0/0 is allowed in MongoDB Atlas Network Access.`
+      success: false,
+      message: 'Something went wrong. Please try again later.',
     });
   }
 });
+
+// #6 Enforce CSRF token on all state-changing /api requests
+app.use('/api', verifyCsrfToken);
 
 // Routes
 app.use('/api/auth', authRoutes);
@@ -86,17 +153,22 @@ app.use('/api', chatRoutes);
 app.use('/api', onboardingRoutes);
 app.use('/api/otp', otpRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api', securityFeaturesRoutes);
 
-// Health check
-app.get('/', (req, res) => {
-  res.json({ message: 'TaxGlobe Backend Running...', status: 'OK' });
+// 404 fallback
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: 'Resource not found' });
 });
 
-app.get('/api/health', (req, res) => {
-  res.json({ status: 'OK', timestamp: new Date() });
+// #13 Generic Error Handler — never leak DB errors or stack traces
+app.use((err, req, res, next) => {
+  const status = err.status || (err.message?.includes('CORS') ? 403 : 500);
+  res.status(status).json({
+    success: false,
+    message: status === 403 ? 'Access forbidden.' : 'Something went wrong. Please try again later.',
+  });
 });
 
-// Start local listener only if not on Vercel
 if (process.env.NODE_ENV !== 'production' || !process.env.VERCEL) {
   const PORT = process.env.PORT || 5001;
   app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

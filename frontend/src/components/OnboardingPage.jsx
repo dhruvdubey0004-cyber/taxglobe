@@ -5,9 +5,16 @@ import {
   Laptop, Briefcase, Globe, TrendingUp, ShieldCheck, CheckCircle2,
   Mail, Phone, KeyRound, Loader2, RefreshCw, Award, Shield,
   Zap, HelpCircle, FileCheck, ArrowDown, Users, AlertCircle,
-  FileText, ExternalLink, ChevronRight, Lock
+  FileText, ExternalLink, ChevronRight, Lock, Upload
 } from 'lucide-react';
-import { apiFetch } from '../utils';
+import {
+  apiFetch,
+  PAN_REGEX,
+  AADHAAR_REGEX,
+  MOBILE_REGEX,
+  GST_REGEX,
+  uploadSecureDocument,
+} from '../utils';
 
 const BUSINESS_TYPES = [
   { id: 'SaaS', label: 'SaaS & Digital IP', icon: Laptop},
@@ -111,6 +118,10 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
         serviceType: saved.serviceType || 'Software / SaaS',
         primaryCurrency: saved.primaryCurrency || 'USD',
         annualVolume: saved.annualVolume || '$10k-$50k',
+        panNumber: '',
+        aadharNumber: '',
+        gstNumber: '',
+        bankAccount: '',
       };
     } catch {
       return {
@@ -127,6 +138,10 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
         serviceType: 'Software / SaaS',
         primaryCurrency: 'USD',
         annualVolume: '$10k-$50k',
+        panNumber: '',
+        aadharNumber: '',
+        gstNumber: '',
+        bankAccount: '',
       };
     }
   });
@@ -154,6 +169,37 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
   const [otpLoading, setOtpLoading] = useState(false);
   const [otpError, setOtpError] = useState('');
   const [otpCooldown, setOtpCooldown] = useState(0);
+
+  // Encrypted KYC Document Upload (#11)
+  const [docType, setDocType] = useState('PAN');
+  const [docUploading, setDocUploading] = useState(false);
+  const [docError, setDocError] = useState('');
+  const [uploadedDocs, setUploadedDocs] = useState([]);
+
+  async function handleDocumentSelect(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setDocError('');
+    if (!localStorage.getItem('taxglobe_token')) {
+      setDocError('Sign in first using the top Sign In button to upload PDF/JPG KYC documents.');
+      return;
+    }
+    setDocUploading(true);
+    try {
+      const res = await uploadSecureDocument(file, docType);
+      const uploadedRecord = res?.data || res?.document;
+      if (uploadedRecord) {
+        setUploadedDocs(prev => [{ ...uploadedRecord, originalName: file.name }, ...prev]);
+      }
+      showToast?.('KYC document encrypted and uploaded securely!', 'success');
+    } catch (err) {
+      setDocError(err.message);
+      showToast?.(err.message, 'error');
+    } finally {
+      setDocUploading(false);
+    }
+  }
 
   // Cooldown countdown
   useEffect(() => {
@@ -257,9 +303,21 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
       setStep(1);
       return;
     }
-    if (!form.phone.trim()) {
-      showToast?.('Please enter your phone number', 'error');
+    if (!form.phone.trim() || !MOBILE_REGEX.test(form.phone.trim())) {
+      showToast?.('Please enter a valid 10–15 digit mobile number', 'error');
       setStep(1);
+      return;
+    }
+    if (form.panNumber?.trim() && !PAN_REGEX.test(form.panNumber.trim().toUpperCase())) {
+      showToast?.('PAN must match format ABCDE1234F', 'error');
+      return;
+    }
+    if (form.aadharNumber?.trim() && !AADHAAR_REGEX.test(form.aadharNumber.replace(/\s+/g, ''))) {
+      showToast?.('Aadhaar number must be exactly 12 digits', 'error');
+      return;
+    }
+    if (form.gstNumber?.trim() && !GST_REGEX.test(form.gstNumber.trim().toUpperCase())) {
+      showToast?.('GSTIN must be a valid 15-character GST number', 'error');
       return;
     }
     if (!otpVerified) {
@@ -758,7 +816,7 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                         <input
                           type="text"
                           className="input-field py-2.5 sm:py-3 text-sm sm:text-base"
-                          placeholder="e.g. Dhruv Dubey or Acme Tech Pvt Ltd"
+                          placeholder="Enter full name or entity name"
                           value={form.name}
                           onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                         />
@@ -778,7 +836,7 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                           <input
                             type="email"
                             className={`input-field py-2.5 sm:py-3 text-sm sm:text-base flex-1 ${otpVerified ? 'bg-emerald-50/50 border-emerald-200' : ''}`}
-                            placeholder="you@example.com"
+                            placeholder="Enter email address"
                             value={form.email}
                             onChange={e => {
                               setForm(f => ({ ...f, email: e.target.value }));
@@ -863,7 +921,7 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                         <input
                           type="tel"
                           className="input-field py-2.5 sm:py-3 text-sm sm:text-base"
-                          placeholder="+91 9876543210"
+                          placeholder="Enter phone number"
                           value={form.phone}
                           onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
                         />
@@ -1092,6 +1150,107 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                             );
                           })}
                         </div>
+                      </div>
+
+                      {/* Optional Encrypted KYC & Secure File Upload (#10, #11, #12) */}
+                      <div className="bg-white/80 border border-gray-200 rounded-2xl p-4 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="text-xs font-extrabold text-gray-900 flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                            Optional Tax KYC &amp; Document Vault (AES-256-GCM Encrypted)
+                          </div>
+                          <span className="text-[10px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+                            PDF / JPG Only · Max 5MB
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-[11px] font-bold text-gray-600 mb-1">PAN (Optional · 10 Characters)</label>
+                            <input
+                              type="text"
+                              maxLength={10}
+                              placeholder="Enter PAN number"
+                              value={form.panNumber || ''}
+                              onChange={e => setForm(f => ({ ...f, panNumber: e.target.value.toUpperCase() }))}
+                              className="input-field py-2 text-xs font-mono uppercase"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-gray-600 mb-1">Aadhaar (Optional · 12 Digits)</label>
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={12}
+                              placeholder="12-digit Aadhaar"
+                              value={form.aadharNumber || ''}
+                              onChange={e => setForm(f => ({ ...f, aadharNumber: e.target.value.replace(/\D/g, '') }))}
+                              className="input-field py-2 text-xs font-mono"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-gray-600 mb-1">GSTIN (Optional · 15 Chars)</label>
+                            <input
+                              type="text"
+                              maxLength={15}
+                              placeholder="Enter 15-character GSTIN"
+                              value={form.gstNumber || ''}
+                              onChange={e => setForm(f => ({ ...f, gstNumber: e.target.value.toUpperCase() }))}
+                              className="input-field py-2 text-xs font-mono uppercase"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] font-bold text-gray-600 mb-1">Bank Account / IFSC Ref (Encrypted)</label>
+                            <input
+                              type="text"
+                              maxLength={34}
+                              placeholder="Account ref (AES-256 encrypted)"
+                              value={form.bankAccount || ''}
+                              onChange={e => setForm(f => ({ ...f, bankAccount: e.target.value }))}
+                              className="input-field py-2 text-xs font-mono"
+                            />
+                          </div>
+                        </div>
+
+                        <div className="pt-2 border-t border-gray-100 flex flex-col sm:flex-row sm:items-center gap-2.5">
+                          <select
+                            value={docType}
+                            onChange={e => setDocType(e.target.value)}
+                            className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-xs font-semibold text-gray-700"
+                          >
+                            <option value="PAN">PAN Card</option>
+                            <option value="Aadhaar">Aadhaar Card</option>
+                            <option value="GST">GST Certificate</option>
+                            <option value="TRC">TRC Document</option>
+                            <option value="Form10F">Form 10F</option>
+                            <option value="BankProof">Bank / Invoice Proof</option>
+                          </select>
+                          <label className="flex-1 cursor-pointer inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl border border-dashed border-emerald-400 bg-emerald-50/50 hover:bg-emerald-50 text-emerald-800 text-xs font-bold transition-colors">
+                            {docUploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+                            <span>{docUploading ? 'Scanning & Uploading...' : 'Upload PDF or JPG (Blocks .exe/.php)'}</span>
+                            <input
+                              type="file"
+                              accept=".pdf,.jpg,.jpeg,application/pdf,image/jpeg"
+                              onChange={handleDocumentSelect}
+                              disabled={docUploading}
+                              className="hidden"
+                            />
+                          </label>
+                        </div>
+                        {docError && (
+                          <div className="text-[11px] font-medium text-red-600 bg-red-50 border border-red-200 rounded-xl px-3 py-2">
+                            {docError}
+                          </div>
+                        )}
+                        {uploadedDocs.length > 0 && (
+                          <div className="flex flex-wrap gap-1.5">
+                            {uploadedDocs.map(d => (
+                              <span key={d._id} className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-semibold">
+                                <CheckCircle2 className="w-3 h-3" /> {d.docType}: {d.originalName} ({d.status})
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
 
                       {/* Live Corridor Preview */}

@@ -3,12 +3,21 @@ const Treaty = require('../models/treaty');
 const Simulation = require('../models/simulation');
 const CalculatorRules = require('../models/calculatorRules');
 const auth = require('../middleware/auth');
+const { requireAuth, requireSelfOrAdmin } = auth;
+const { validateBody, z } = require('../middleware/security');
 const {
   normalizeCode,
   classifyIncomeType,
   lookupGlobalTreatyRate,
 } = require('../data/worldTaxData');
 const router = express.Router();
+
+const calculateTaxSchema = z.object({
+  from: z.string().min(2).max(40).default('IN'),
+  to: z.string().min(2).max(40).default('US'),
+  income_type: z.string().min(1, 'Income type is required').max(120),
+  gross_income: z.coerce.number().positive('Income amount must be greater than 0').max(1e13),
+});
 
 function countryVariants(code) {
   const norm = normalizeCode(code);
@@ -17,30 +26,29 @@ function countryVariants(code) {
   return [norm, String(code || '').toUpperCase()];
 }
 
-// GET /api/treaties - dropdown list (Public)
 router.get('/treaties', async (req, res) => {
-  const { from, to } = req.query;
-  const filter = {};
-  if (from) filter.from_country = { $in: countryVariants(from) };
-  if (to) filter.to_country = { $in: countryVariants(to) };
-  const list = await Treaty.find(filter);
-  res.json(list);
+  try {
+    const { from, to } = req.query;
+    const filter = {};
+    if (from) filter.from_country = { $in: countryVariants(from) };
+    if (to) filter.to_country = { $in: countryVariants(to) };
+    const list = await Treaty.find(filter);
+    res.json(list);
+  } catch {
+    res.status(500).json({ message: 'Something went wrong. Please try again later.' });
+  }
 });
 
-// POST /api/v1/tax/calculate (Public calculator — supports ALL world countries + free-text income type)
-router.post('/v1/tax/calculate', auth, async (req, res) => {
+// POST /api/v1/tax/calculate (ALL 196 world countries + free-text income type, validated with Zod)
+router.post('/v1/tax/calculate', auth, validateBody(calculateTaxSchema), async (req, res) => {
   try {
-    const { from = 'IN', to = 'US', income_type = 'Royalty', gross_income = 0 } = req.body;
+    const { from, to, income_type, gross_income } = req.body;
     const gross = Number(gross_income);
-    if (!Number.isFinite(gross) || gross <= 0) {
-      return res.status(400).json({ message: 'Please enter a valid positive gross income amount' });
-    }
 
     const fromVars = countryVariants(from);
     const toVars = countryVariants(to);
     const classifiedCategory = classifyIncomeType(income_type);
 
-    // 1. Check MongoDB treaties first (matches both exact typed text or mapped DTAA category)
     const treaty = await Treaty.findOne({
       from_country: { $in: fromVars },
       to_country: { $in: toVars },
@@ -66,7 +74,6 @@ router.post('/v1/tax/calculate', auth, async (req, res) => {
         isFallback: false,
       };
     } else {
-      // 2. Global world-country DTAA + statutory tax engine
       resolved = lookupGlobalTreatyRate(from, to, income_type, rules);
     }
 
@@ -103,21 +110,30 @@ router.post('/v1/tax/calculate', auth, async (req, res) => {
     }
 
     res.json(output);
-  } catch (e) {
-    res.status(500).json({ message: e.message });
+  } catch {
+    res.status(500).json({ message: 'Something went wrong. Please try again later.' });
   }
 });
 
-// GET /api/v1/tax/history
-router.get('/v1/tax/history', auth, async (req, res) => {
+router.get('/v1/tax/history', requireAuth, async (req, res) => {
   try {
-    if (!req.user) return res.json([]);
     const list = await Simulation.find({ userId: req.user.id })
       .sort({ createdAt: -1 })
-      .limit(10);
+      .limit(20);
     res.json(list);
-  } catch (e) {
-    res.status(500).json({ message: e.message });
+  } catch {
+    res.status(500).json({ message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+router.get('/v1/tax/history/:userId', requireAuth, requireSelfOrAdmin('userId'), async (req, res) => {
+  try {
+    const list = await Simulation.find({ userId: req.params.userId })
+      .sort({ createdAt: -1 })
+      .limit(20);
+    res.json(list);
+  } catch {
+    res.status(500).json({ message: 'Something went wrong. Please try again later.' });
   }
 });
 

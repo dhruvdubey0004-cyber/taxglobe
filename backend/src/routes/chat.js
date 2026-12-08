@@ -1,5 +1,14 @@
 const express = require('express');
 const router = express.Router();
+const { validateBody, z } = require('../middleware/security');
+
+const chatSchema = z.object({
+  message: z.string().min(1, 'Message is required').max(1500),
+  history: z.array(z.object({
+    sender: z.string().max(20),
+    text: z.string().max(2000),
+  })).max(20).optional().default([]),
+});
 
 const SYSTEM_PROMPT = `You are TaxGlobe AI, an executive international tax & corporate structuring consultant.
 
@@ -19,25 +28,15 @@ STRICT FORMATTING & STYLE GUIDELINES:
 3. Language & Tone:
    - Maintain a highly professional, polished, and polite advisory tone (like a Big 4 international tax firm).
    - Respond in clean professional English (or polite Hinglish if addressed in Hindi/Hinglish).
-   - Use standard international terms (e.g., "Withholding Tax (WHT)", "Form 10F", "Tax Residency Certificate (TRC)").
+   - Use standard international terms (e.g., "Withholding Tax (WHT)", "Form 10F", "Tax Residency Certificate (TRC)").`;
 
-4. Platform Features to Reference:
-   - DTAA Calculator (for exact WHT computations)
-   - HoldCo Simulator (for Singapore, UAE, Delaware holding modeling)
-   - Treaty Registry (for bilateral article numbers)
-   - Corridor Maps (for supported corridors)`;
-
-// Helper to strip any accidental LaTeX from AI output
 function cleanLaTeX(text) {
   if (!text) return '';
   return text
-    // Replace \[ and \] or $$
     .replace(/\\\[([\s\S]*?)\\\]/g, (m, p1) => p1.trim())
     .replace(/\\\(([\s\S]*?)\\\)/g, (m, p1) => p1.trim())
     .replace(/\$\$([\s\S]*?)\$\$/g, (m, p1) => p1.trim())
-    // Replace \text{...} with just the inner content
     .replace(/\\text\{([^}]+)\}/g, '$1')
-    // Replace common LaTeX symbols
     .replace(/\\times/g, '×')
     .replace(/\\div/g, '÷')
     .replace(/\\le/g, '≤')
@@ -45,26 +44,20 @@ function cleanLaTeX(text) {
     .replace(/\\neq/g, '≠')
     .replace(/\\%/g, '%')
     .replace(/\\_/g, '_')
-    // Clean up empty LaTeX brackets
     .replace(/\\\[|\\\]|\\\(|\\\)/g, '');
 }
 
-// POST /api/chat
-router.post('/chat', async (req, res) => {
+router.post('/chat', validateBody(chatSchema), async (req, res) => {
   try {
-    const { message, history = [] } = req.body;
-    if (!message || !message.trim()) {
-      return res.status(400).json({ message: 'Message is required' });
-    }
+    const { message, history } = req.body;
 
     const apiKey = process.env.GROQ_API_KEY;
     if (!apiKey) {
-      return res.status(500).json({
-        message: 'GROQ_API_KEY is not configured in backend/.env.'
+      return res.status(503).json({
+        message: 'AI Advisor is temporarily unavailable.'
       });
     }
 
-    // Build messages payload
     const messages = [
       { role: 'system', content: SYSTEM_PROMPT },
       ...history.slice(-6).map(h => ({
@@ -89,21 +82,16 @@ router.post('/chat', async (req, res) => {
     });
 
     if (!response.ok) {
-      const errData = await response.json().catch(() => ({}));
-      return res.status(response.status).json({
-        message: errData.error?.message || `AI API Error (${response.status})`
+      return res.status(502).json({
+        message: 'Something went wrong reaching AI Advisor. Please try again.'
       });
     }
 
     const data = await response.json();
-    let reply = data.choices?.[0]?.message?.content || 'No response generated.';
-
-    // Clean any accidental LaTeX formulas
-    reply = cleanLaTeX(reply);
-
+    const reply = cleanLaTeX(data.choices?.[0]?.message?.content || 'No response generated.');
     res.json({ reply });
-  } catch (err) {
-    res.status(500).json({ message: err.message });
+  } catch {
+    res.status(500).json({ message: 'Something went wrong. Please try again later.' });
   }
 });
 

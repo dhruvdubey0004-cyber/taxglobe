@@ -7,6 +7,8 @@ import Simulator from './components/Simulator';
 import TreatyRules from './components/TreatyRules';
 import CorridorMaps from './components/CorridorMaps';
 import AuthModal from './components/AuthModal';
+import PrivacyPolicyModal from './components/PrivacyPolicyModal';
+import { ADMIN_ROUTE } from './utils';
 import Toast from './components/Toast';
 import TaxBot from './components/TaxBot';
 import OnboardingModal from './components/OnboardingModal';
@@ -26,9 +28,15 @@ export default function App() {
   // Read tab from URL hash on load, default to 'onboarding'
   const getTabFromHash = () => {
     const hash = window.location.hash.replace('#', '');
-    const valid = ['onboarding', 'services', 'home', 'calculator', 'simulator', 'treaties', 'corridors', 'admin'];
+    if (hash === 'admin') {
+      window.location.hash = 'home';
+      return 'home';
+    }
+    const valid = ['onboarding', 'services', 'home', 'calculator', 'simulator', 'treaties', 'corridors', ADMIN_ROUTE];
     return valid.includes(hash) ? hash : 'onboarding';
   };
+
+  const [privacyOpen, setPrivacyOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState(getTabFromHash);
   const [apiStatus, setApiStatus] = useState('checking');
@@ -78,17 +86,46 @@ export default function App() {
 
   const showToast = (message, type = 'success') => setToast({ message, type });
 
-  function logout() {
+  useEffect(() => {
+    if (!user) return undefined;
+    const IDLE_LIMIT_MS = 20 * 60 * 1000;
+    let timerId = setTimeout(() => logout(true), IDLE_LIMIT_MS);
+    const resetTimer = () => {
+      clearTimeout(timerId);
+      timerId = setTimeout(() => logout(true), IDLE_LIMIT_MS);
+    };
+    const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
+    events.forEach(ev => window.addEventListener(ev, resetTimer, { passive: true }));
+    return () => {
+      clearTimeout(timerId);
+      events.forEach(ev => window.removeEventListener(ev, resetTimer));
+    };
+  }, [user]);
+
+  function logout(autoExpired = false) {
+    const rt = localStorage.getItem('taxglobe_refresh_token');
+    if (rt) {
+      apiFetch('/api/auth/logout', {
+        method: 'POST',
+        body: JSON.stringify({ refreshToken: rt }),
+      }).catch(() => {});
+    }
     localStorage.removeItem('taxglobe_token');
+    localStorage.removeItem('taxglobe_refresh_token');
     localStorage.removeItem('taxglobe_user');
     localStorage.removeItem('taxglobe_onboarded');
     localStorage.removeItem('taxglobe_onboarded_profile');
     sessionStorage.clear();
     setUser(null);
-    if (activeTab === 'leads') {
+    if (activeTab === 'leads' || activeTab === ADMIN_ROUTE) {
       changeTab('home');
     }
-    showToast('Logged out successfully', 'info');
+    showToast(
+      autoExpired
+        ? 'Session expired after 20 minutes of inactivity. Please sign in again.'
+        : 'Logged out successfully',
+      autoExpired ? 'warning' : 'info'
+    );
   }
 
   function handleLogin(newUser) {
@@ -155,14 +192,31 @@ export default function App() {
               <CorridorMaps />
             </motion.div>
           )}
-          {activeTab === 'admin' && (
+          {activeTab === ADMIN_ROUTE && (
             <motion.div key={`admin-${userKey}`} {...pageVariants}>
-              <AdminPanel
-                key={`admin-comp-${userKey}`}
-                user={user}
-                onOpenAuth={() => setAuthOpen(true)}
-                showToast={showToast}
-              />
+              {user?.role === 'Admin' ? (
+                <AdminPanel
+                  key={`admin-comp-${userKey}`}
+                  user={user}
+                  onOpenAuth={() => setAuthOpen(true)}
+                  showToast={showToast}
+                  setActiveTab={changeTab}
+                />
+              ) : (
+                <div className="max-w-md mx-auto my-12 glass rounded-3xl p-8 text-center border border-white/80 shadow-xl">
+                  <h2 className="text-xl font-extrabold text-gray-900 mb-2">Restricted Admin Access</h2>
+                  <p className="text-xs text-gray-500 mb-5">
+                    Authentication with Admin role and 2FA OTP verification is required to open this portal.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setAuthOpen(true)}
+                    className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition-colors"
+                  >
+                    Sign In with 2FA
+                  </button>
+                </div>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -182,11 +236,28 @@ export default function App() {
             <span>Global Cross-Border DTAA &amp; Tax Intelligence — Consult a CA for Binding Filings</span>
           </div>
 
-          <p className="text-xs text-gray-400">
-            © {new Date().getFullYear()} TaxGlobe. All rights reserved.
-          </p>
+          <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500">
+            <button
+              type="button"
+              onClick={() => setPrivacyOpen(true)}
+              className="font-semibold text-emerald-700 hover:text-emerald-800 hover:underline transition-colors"
+            >
+              Privacy Policy &amp; Data Deletion
+            </button>
+            <p className="text-xs text-gray-400">
+              © {new Date().getFullYear()} TaxGlobe. All rights reserved.
+            </p>
+          </div>
         </div>
       </footer>
+
+      <PrivacyPolicyModal
+        isOpen={privacyOpen}
+        onClose={() => setPrivacyOpen(false)}
+        user={user}
+        onAccountDeleted={() => logout(false)}
+        showToast={showToast}
+      />
 
       <AnimatePresence>
         {authOpen && (

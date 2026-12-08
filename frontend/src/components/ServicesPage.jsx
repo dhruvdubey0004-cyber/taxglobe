@@ -114,7 +114,7 @@ export default function ServicesPage({ onNavigateTab, onOpenAuth }) {
   useEffect(() => {
     async function fetchServices() {
       try {
-        const res = await apiFetch('/api/admin/services');
+        const res = await apiFetch('/api/public/services');
         if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
           setServices(res.data);
         }

@@ -3,6 +3,12 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const auth = require('../middleware/auth');
+const { requireAuth, requireAdmin, requireAdminIP } = auth;
+const { validateBody, strongPasswordSchema, z } = require('../middleware/security');
+const { seedDefaultServices, seedDefaultCorridors } = require('../utils/seedDefaults');
+const { decryptSensitive, maskAadhar, maskBankAccount } = require('../utils/cryptoVault');
+const { runBackup, listBackups } = require('../scripts/backupDatabase');
+const { REAL_TREATIES } = require('../data/worldTaxData');
 const User = require('../models/user');
 const Onboarding = require('../models/onboarding');
 const OTP = require('../models/otp');
@@ -11,80 +17,77 @@ const Simulation = require('../models/simulation');
 const ServicePricing = require('../models/servicePricing');
 const Corridor = require('../models/corridor');
 const CalculatorRules = require('../models/calculatorRules');
-const { REAL_CORRIDORS, REAL_TREATIES } = require('../data/worldTaxData');
+const Document = require('../models/document');
 
-// Helper – allow only admin users
-function requireAdmin(req, res, next) {
-  if (req.user && req.user.role === 'Admin') return next();
-  return res.status(403).json({ success: false, message: 'Admin only' });
-}
+// Lock EVERY /api/admin/* route strictly behind JWT + DB-verified Admin role + IP Allowlist check
+router.use(requireAuth, requireAdmin, requireAdminIP);
 
-// ── SEED helper: seed default services if none exist ──────────────
-async function seedDefaultServices() {
-  const count = await ServicePricing.countDocuments();
-  if (count > 0) return;
-  await ServicePricing.insertMany([
-    {
-      code: 'SRV-01',
-      name: 'Pro SaaS - Subscription',
-      price: '₹4,999',
-      priceSuffix: 'starting',
-      description: 'Complete cross-border tax intelligence engine for SaaS founders, digital exports & IT agencies.',
-      features: ['DTAA Treaty Checker', 'WHT Calculator', 'Corridor Explorer', 'Treaty Rules Access'],
-      ctaText: 'Start Subscription',
-      badge: 'MOST POPULAR',
-      badgeColor: 'emerald',
-      status: 'Active',
-      sortOrder: 1,
-    },
-    {
-      code: 'SRV-02',
-      name: 'Statutory Filing Kits',
-      price: '₹25,000',
-      priceSuffix: 'per filing kit',
-      description: 'CA-certified statutory tax filing packages for zero-withholding remittance and RBI compliance.',
-      features: ['TRC Assistance', 'Form 15CA/CB', 'Form 10F', 'Compliance Documents'],
-      ctaText: 'Buy Filing Kit',
-      badge: '',
-      badgeColor: 'emerald',
-      status: 'Active',
-      sortOrder: 2,
-    },
-    {
-      code: 'SRV-03',
-      name: 'Turnkey HoldCo Setup',
-      price: '₹2,50,000',
-      priceSuffix: 'all-inclusive setup',
-      description: 'End-to-end offshore holding company incorporation and global multi-tier tax optimization.',
-      features: ['Singapore / Dubai / US Company Formation', 'Bank Account Opening', 'Full Setup in 14 days', '1-Year Support'],
-      ctaText: 'Book Free Consultation',
-      badge: 'PREMIUM',
-      badgeColor: 'purple',
-      status: 'Active',
-      sortOrder: 3,
-    },
-  ]);
-}
+const createUserSchema = z.object({
+  name: z.string().min(2).max(100),
+  email: z.string().email().max(150),
+  password: strongPasswordSchema,
+  role: z.enum(['User', 'Founder', 'CA', 'Admin']).optional().default('User'),
+});
 
-// ── SEED helper: seed real-world global corridors if none or legacy ────
-async function seedDefaultCorridors() {
-  const existing = await Corridor.find().lean();
-  const isLegacy = existing.length === 0 || (existing.length <= 5 && existing.every(c => !c.highlight && !c.notes));
-  if (!isLegacy) return;
-  await Corridor.deleteMany({});
-  await Corridor.insertMany(REAL_CORRIDORS);
-}
+const rolePatchSchema = z.object({
+  role: z.enum(['User', 'Founder', 'CA', 'Admin']),
+});
+
+const onboardingPatchSchema = z.object({
+  status: z.string().max(40).optional(),
+  verificationStatus: z.enum(['Pending', 'Verified', 'Rejected']).optional(),
+  emailVerified: z.boolean().optional(),
+  notes: z.string().max(1000).optional(),
+});
+
+const serviceCreateSchema = z.object({
+  code: z.string().min(2).max(20),
+  name: z.string().min(2).max(100),
+  price: z.string().min(1).max(40),
+  priceSuffix: z.string().max(40).optional().default(''),
+  description: z.string().max(500).optional().default(''),
+  features: z.array(z.string().max(120)).optional().default([]),
+  ctaText: z.string().max(50).optional().default('Get Started'),
+  badge: z.string().max(30).optional().default(''),
+  badgeColor: z.enum(['emerald', 'purple']).optional().default('emerald'),
+  status: z.enum(['Active', 'Inactive']).optional().default('Active'),
+  sortOrder: z.coerce.number().int().min(0).max(1000).optional().default(0),
+});
+
+const corridorSchema = z.object({
+  fromCountry: z.string().min(2).max(60),
+  toCountry: z.string().min(2).max(60),
+  fromCode: z.string().max(10).optional().default(''),
+  toCode: z.string().max(10).optional().default(''),
+  whtRate: z.string().max(20).optional().default(''),
+  dtaaRate: z.string().max(20).optional().default(''),
+  highlight: z.string().max(300).optional().default(''),
+  notes: z.string().max(300).optional().default(''),
+  status: z.enum(['Active', 'Inactive']).optional().default('Active'),
+});
+
+const calcRulesSchema = z.object({
+  defaultWhtRate: z.coerce.number().min(0).max(100),
+  dtaaRate: z.coerce.number().min(0).max(100),
+  gstRate: z.coerce.number().min(0).max(100),
+  notes: z.string().max(500).optional().default(''),
+});
 
 // ── OVERALL STATS ────────────────────────────────────────────────
-router.get('/stats', auth, requireAdmin, async (req, res) => {
+router.get('/stats', async (req, res) => {
   try {
-    const [userCount, onboardingCount, verifiedOnboardingCount, otpCount, treatyCount, simulationCount] = await Promise.all([
+    const [
+      userCount, onboardingCount, verifiedOnboardingCount,
+      pendingOnboardingCount, otpCount, treatyCount, simulationCount, docPendingCount
+    ] = await Promise.all([
       User.countDocuments(),
       Onboarding.countDocuments(),
-      Onboarding.countDocuments({ emailVerified: true }),
+      Onboarding.countDocuments({ $or: [{ verificationStatus: 'Verified' }, { emailVerified: true }] }),
+      Onboarding.countDocuments({ verificationStatus: 'Pending' }),
       OTP.countDocuments(),
       Treaty.countDocuments(),
-      Simulation.countDocuments()
+      Simulation.countDocuments(),
+      Document.countDocuments({ status: 'Pending' }),
     ]);
 
     const usersByRole = await User.aggregate([
@@ -102,48 +105,46 @@ router.get('/stats', auth, requireAdmin, async (req, res) => {
           users: userCount,
           onboarding: onboardingCount,
           verifiedOnboarding: verifiedOnboardingCount,
+          pendingOnboarding: pendingOnboardingCount,
           otps: otpCount,
           treaties: treatyCount,
-          simulations: simulationCount
+          simulations: simulationCount,
+          pendingDocuments: docPendingCount,
         },
         usersByRole,
         leadsByBusinessType
       }
     });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });
 
 // ── USERS ────────────────────────────────────────────────────────
-router.get('/users', auth, requireAdmin, async (req, res) => {
-  const users = await User.find().select('-password').sort({ createdAt: -1 });
-  res.json({ success: true, data: users });
+router.get('/users', async (req, res) => {
+  try {
+    const users = await User.find().select('-password').sort({ createdAt: -1 });
+    res.json({ success: true, data: users });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
 });
 
-// POST /api/admin/users — Create a new user
-router.post('/users', auth, requireAdmin, async (req, res) => {
+router.post('/users', validateBody(createUserSchema), async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
-    if (!name || !email || !password) {
-      return res.status(400).json({ success: false, message: 'Name, email, and password are required' });
-    }
-
     const cleanEmail = email.toLowerCase().trim();
     const existing = await User.findOne({ email: cleanEmail });
     if (existing) {
       return res.status(400).json({ success: false, message: 'User with this email already exists' });
     }
 
-    const validRoles = ['User', 'Founder', 'CA', 'Admin'];
-    const userRole = validRoles.includes(role) ? role : 'User';
-
-    const hashedPassword = await bcrypt.hash(password, 10);
+    const hashedPassword = await bcrypt.hash(password, 12);
     const newUser = await User.create({
       name: name.trim(),
       email: cleanEmail,
       password: hashedPassword,
-      role: userRole,
+      role,
     });
 
     const userObj = newUser.toObject();
@@ -154,285 +155,370 @@ router.post('/users', auth, requireAdmin, async (req, res) => {
       message: 'User created successfully',
       data: userObj,
     });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });
 
-router.patch('/users/:id/role', auth, requireAdmin, async (req, res) => {
-  const { role } = req.body;
-  if (!['User', 'Founder', 'CA', 'Admin'].includes(role)) {
-    return res.status(400).json({ success: false, message: 'Invalid role' });
-  }
-  const user = await User.findByIdAndUpdate(req.params.id, { role }, { new: true }).select('-password');
-  res.json({ success: true, data: user });
-});
-
-router.delete('/users/:id', auth, requireAdmin, async (req, res) => {
-  await User.findByIdAndDelete(req.params.id);
-  res.json({ success: true, message: 'User removed' });
-});
-
-// ── ONBOARDING PROFILES ───────────────────────────────────────────
-router.get('/onboarding', auth, requireAdmin, async (req, res) => {
-  const profiles = await Onboarding.find().sort({ createdAt: -1 });
-  res.json({ success: true, data: profiles });
-});
-
-router.delete('/onboarding/:id', auth, requireAdmin, async (req, res) => {
-  await Onboarding.findByIdAndDelete(req.params.id);
-  res.json({ success: true, message: 'Onboarding entry removed' });
-});
-
-// PATCH /api/admin/onboarding/:id — update status and notes (for service leads)
-router.patch('/onboarding/:id', auth, requireAdmin, async (req, res) => {
+router.patch('/users/:id/role', validateBody(rolePatchSchema), async (req, res) => {
   try {
-    const { status, notes } = req.body;
+    const user = await User.findByIdAndUpdate(
+      req.params.id,
+      { $set: { role: req.body.role } },
+      { new: true }
+    ).select('-password');
+    if (!user) return res.status(404).json({ success: false, message: 'User not found' });
+    res.json({ success: true, data: user });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to update user role.' });
+  }
+});
+
+router.delete('/users/:id', async (req, res) => {
+  try {
+    await User.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'User removed' });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to delete user.' });
+  }
+});
+
+// ── ONBOARDING PROFILES (Decrypt PAN cleanly, mask Aadhaar/Bank for display) ──
+router.get('/onboarding', async (req, res) => {
+  try {
+    const profiles = await Onboarding.find().sort({ createdAt: -1 }).lean();
+    const formatted = profiles.map(doc => ({
+      ...doc,
+      panNumber: decryptSensitive(doc.panNumber),
+      aadharNumber: maskAadhar(doc.aadharNumber),
+      bankAccount: maskBankAccount(doc.bankAccount),
+    }));
+    res.json({ success: true, data: formatted });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+router.patch('/onboarding/:id', validateBody(onboardingPatchSchema), async (req, res) => {
+  try {
+    const { status, verificationStatus, emailVerified, notes } = req.body;
     const updateFields = {};
     if (status !== undefined) updateFields.status = status;
+    if (verificationStatus !== undefined) updateFields.verificationStatus = verificationStatus;
+    if (emailVerified !== undefined) updateFields.emailVerified = emailVerified;
     if (notes !== undefined) updateFields.notes = notes;
 
     const updated = await Onboarding.findByIdAndUpdate(
       req.params.id,
       { $set: updateFields },
       { new: true }
-    );
+    ).lean();
     if (!updated) return res.status(404).json({ success: false, message: 'Entry not found' });
-    res.json({ success: true, data: updated });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.json({
+      success: true,
+      data: {
+        ...updated,
+        panNumber: decryptSensitive(updated.panNumber),
+        aadharNumber: maskAadhar(updated.aadharNumber),
+        bankAccount: maskBankAccount(updated.bankAccount),
+      },
+    });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to update lead.' });
   }
 });
 
-// ── OTP LOGS (debug / audit) ───────────────────────────────────────
-router.get('/otps', auth, requireAdmin, async (req, res) => {
-  const otps = await OTP.find().sort({ createdAt: -1 });
-  res.json({ success: true, data: otps });
-});
-
-router.delete('/otps/:id', auth, requireAdmin, async (req, res) => {
-  await OTP.findByIdAndDelete(req.params.id);
-  res.json({ success: true, message: 'OTP entry removed' });
-});
-
-// ── DATA: TREATIES & SIMULATIONS ────────────────────────
-router.get('/treaties', auth, requireAdmin, async (req, res) => {
-  const existing = await Treaty.find().lean();
-  const isLegacyDemo = existing.length === 0 || (existing.length <= 22 && existing.every(t => /^IN-(US|SG|UAE|UK) DTAA$/.test(t.source_reference || '')));
-  if (isLegacyDemo) {
-    await Treaty.deleteMany({});
-    await Treaty.insertMany(REAL_TREATIES);
-  }
-  const treaties = await Treaty.find().sort({ from_country: 1, to_country: 1, income_type: 1 });
-  const formatted = treaties.map(t => {
-    const doc = t.toObject ? t.toObject() : t;
-    return {
-      _id: doc._id,
-      from_country: doc.from_country,
-      to_country: doc.to_country,
-      from: doc.from_country,
-      to: doc.to_country,
-      income_type: doc.income_type,
-      incomeType: doc.income_type,
-      article_no: doc.article_no,
-      article: doc.article_no,
-      wht_rate: doc.wht_rate,
-      treatyRate: doc.wht_rate,
-      domestic_rate: doc.domestic_rate,
-      domesticRate: doc.domestic_rate,
-      source_reference: doc.source_reference,
-      status: doc.status || 'Active',
-      createdAt: doc.createdAt
-    };
-  });
-  res.json({ success: true, data: formatted });
-});
-
-router.delete('/treaties/:id', auth, requireAdmin, async (req, res) => {
-  await Treaty.findByIdAndDelete(req.params.id);
-  res.json({ success: true, message: 'Treaty entry removed' });
-});
-
-router.get('/simulations', auth, requireAdmin, async (req, res) => {
-  const sims = await Simulation.find().sort({ createdAt: -1 });
-  const formatted = sims.map(s => {
-    const doc = s.toObject ? s.toObject() : s;
-    const from = doc.inputs?.from_country || doc.inputs?.from || 'IN';
-    const to = doc.inputs?.to_country || doc.inputs?.to || 'Global';
-    const incomeType = doc.inputs?.income_type || doc.inputs?.incomeType || 'Cross-Border';
-    const savings = doc.output?.savings ?? doc.output?.domesticTax ?? 0;
-    const amount = doc.inputs?.amount ?? doc.inputs?.gross_income ?? doc.output?.amount ?? 0;
-    return {
-      _id: doc._id,
-      corridor: `${from} ➔ ${to}`,
-      from,
-      to,
-      incomeType,
-      structureType: incomeType,
-      amount,
-      savings,
-      totalSavings: savings,
-      createdAt: doc.createdAt
-    };
-  });
-  res.json({ success: true, data: formatted });
-});
-
-// ── SERVICES & PRICING ────────────────────────────────────────────
-// Public read (no auth) so ServicesPage can fetch live prices
-router.get('/services', async (req, res) => {
+router.delete('/onboarding/:id', async (req, res) => {
   try {
-    await seedDefaultServices();
-    const services = await ServicePricing.find({ status: 'Active' }).sort({ sortOrder: 1 });
-    res.json({ success: true, data: services });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    await Onboarding.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'Onboarding entry removed' });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to delete entry.' });
   }
 });
 
-// Admin: list all (including inactive)
-router.get('/services/all', auth, requireAdmin, async (req, res) => {
+// ── DOCUMENTS (Admin Approve / Reject) ────────────────────────────
+router.get('/documents', async (req, res) => {
+  try {
+    const docs = await Document.find().populate('userId', 'name email role').sort({ createdAt: -1 });
+    res.json({ success: true, data: docs });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+router.patch('/documents/:id', validateBody(z.object({
+  status: z.enum(['Pending', 'Verified', 'Rejected']),
+  adminNote: z.string().max(400).optional(),
+})), async (req, res) => {
+  try {
+    const updated = await Document.findByIdAndUpdate(
+      req.params.id,
+      { $set: { status: req.body.status, ...(req.body.adminNote !== undefined ? { adminNote: req.body.adminNote } : {}) } },
+      { new: true }
+    );
+    if (!updated) return res.status(404).json({ success: false, message: 'Document not found' });
+    res.json({ success: true, data: updated });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to update document status.' });
+  }
+});
+
+// ── OTP AUDIT LOGS (never expose OTP hash or code) ────────────────
+router.get('/otps', async (req, res) => {
+  try {
+    const otps = await OTP.find()
+      .select('email purpose attempts verified used createdAt')
+      .sort({ createdAt: -1 });
+    const safeOtps = otps.map(o => ({
+      _id: o._id,
+      email: o.email,
+      purpose: o.purpose || 'general',
+      otp: o.verified ? 'VERIFIED' : 'PROTECTED',
+      attempts: o.attempts,
+      verified: o.verified,
+      used: o.used,
+      createdAt: o.createdAt,
+    }));
+    res.json({ success: true, data: safeOtps });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+router.delete('/otps/:id', async (req, res) => {
+  try {
+    await OTP.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'OTP entry removed' });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to remove OTP entry.' });
+  }
+});
+
+// ── DATA: TREATIES & SIMULATIONS ─────────────────────────────────
+router.get('/treaties', async (req, res) => {
+  try {
+    const existing = await Treaty.find().lean();
+    const isLegacyDemo = existing.length === 0 || (existing.length <= 22 && existing.every(t => /^IN-(US|SG|UAE|UK) DTAA$/.test(t.source_reference || '')));
+    if (isLegacyDemo) {
+      await Treaty.deleteMany({});
+      await Treaty.insertMany(REAL_TREATIES);
+    }
+    const treaties = await Treaty.find().sort({ from_country: 1, to_country: 1, income_type: 1 });
+    const formatted = treaties.map(t => {
+      const doc = t.toObject ? t.toObject() : t;
+      return {
+        _id: doc._id,
+        from_country: doc.from_country,
+        to_country: doc.to_country,
+        from: doc.from_country,
+        to: doc.to_country,
+        income_type: doc.income_type,
+        incomeType: doc.income_type,
+        article_no: doc.article_no,
+        article: doc.article_no,
+        wht_rate: doc.wht_rate,
+        treatyRate: doc.wht_rate,
+        domestic_rate: doc.domestic_rate,
+        domesticRate: doc.domestic_rate,
+        source_reference: doc.source_reference,
+        status: doc.status || 'Active',
+        createdAt: doc.createdAt
+      };
+    });
+    res.json({ success: true, data: formatted });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+router.delete('/treaties/:id', async (req, res) => {
+  try {
+    await Treaty.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'Treaty entry removed' });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to delete treaty.' });
+  }
+});
+
+router.get('/simulations', async (req, res) => {
+  try {
+    const sims = await Simulation.find().sort({ createdAt: -1 });
+    const formatted = sims.map(s => {
+      const doc = s.toObject ? s.toObject() : s;
+      const from = doc.inputs?.from_country || doc.inputs?.from || 'IN';
+      const to = doc.inputs?.to_country || doc.inputs?.to || 'Global';
+      const incomeType = doc.inputs?.income_type || doc.inputs?.incomeType || 'Cross-Border';
+      const savings = doc.output?.savings ?? doc.output?.domesticTax ?? 0;
+      const amount = doc.inputs?.amount ?? doc.inputs?.gross_income ?? doc.output?.amount ?? 0;
+      return {
+        _id: doc._id,
+        corridor: `${from} ➔ ${to}`,
+        from,
+        to,
+        incomeType,
+        structureType: incomeType,
+        amount,
+        savings,
+        totalSavings: savings,
+        createdAt: doc.createdAt
+      };
+    });
+    res.json({ success: true, data: formatted });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+// ── SERVICES & PRICING CRUD ──────────────────────────────────────
+router.get('/services', async (req, res) => {
   try {
     await seedDefaultServices();
     const services = await ServicePricing.find().sort({ sortOrder: 1 });
     res.json({ success: true, data: services });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });
 
-router.post('/services', auth, requireAdmin, async (req, res) => {
+router.get('/services/all', async (req, res) => {
   try {
-    const { code, name, price, priceSuffix, description, features, ctaText, badge, badgeColor, status, sortOrder } = req.body;
-    if (!code || !name || !price) {
-      return res.status(400).json({ success: false, message: 'code, name and price are required' });
-    }
-    const existing = await ServicePricing.findOne({ code });
+    await seedDefaultServices();
+    const services = await ServicePricing.find().sort({ sortOrder: 1 });
+    res.json({ success: true, data: services });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+router.post('/services', validateBody(serviceCreateSchema), async (req, res) => {
+  try {
+    const existing = await ServicePricing.findOne({ code: req.body.code });
     if (existing) return res.status(400).json({ success: false, message: 'Service code already exists' });
-
-    const svc = await ServicePricing.create({
-      code, name, price,
-      priceSuffix: priceSuffix || '',
-      description: description || '',
-      features: Array.isArray(features) ? features : [],
-      ctaText: ctaText || 'Get Started',
-      badge: badge || '',
-      badgeColor: badgeColor || 'emerald',
-      status: status || 'Active',
-      sortOrder: sortOrder || 0,
-    });
+    const svc = await ServicePricing.create(req.body);
     res.status(201).json({ success: true, data: svc });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });
 
-router.put('/services/:id', auth, requireAdmin, async (req, res) => {
+router.put('/services/:id', validateBody(serviceCreateSchema.partial()), async (req, res) => {
   try {
-    const { name, price, priceSuffix, description, features, ctaText, badge, badgeColor, status, sortOrder } = req.body;
     const updated = await ServicePricing.findByIdAndUpdate(
       req.params.id,
-      { $set: { name, price, priceSuffix, description, features, ctaText, badge, badgeColor, status, sortOrder, updatedAt: new Date() } },
+      { $set: { ...req.body, updatedAt: new Date() } },
       { new: true }
     );
     if (!updated) return res.status(404).json({ success: false, message: 'Service not found' });
     res.json({ success: true, data: updated });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to update service.' });
   }
 });
 
-router.delete('/services/:id', auth, requireAdmin, async (req, res) => {
-  await ServicePricing.findByIdAndDelete(req.params.id);
-  res.json({ success: true, message: 'Service removed' });
+router.delete('/services/:id', async (req, res) => {
+  try {
+    await ServicePricing.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'Service removed' });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to remove service.' });
+  }
 });
 
-// ── CORRIDORS ─────────────────────────────────────────────────────
-router.get('/corridors', auth, requireAdmin, async (req, res) => {
+// ── CORRIDORS CRUD ───────────────────────────────────────────────
+router.get('/corridors', async (req, res) => {
   try {
     await seedDefaultCorridors();
     const corridors = await Corridor.find().sort({ fromCountry: 1, toCountry: 1 });
     res.json({ success: true, data: corridors });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });
 
-router.post('/corridors', auth, requireAdmin, async (req, res) => {
+router.post('/corridors', validateBody(corridorSchema), async (req, res) => {
   try {
-    const { fromCountry, toCountry, fromCode, toCode, whtRate, dtaaRate, highlight, notes, status } = req.body;
-    if (!fromCountry || !toCountry) {
-      return res.status(400).json({ success: false, message: 'fromCountry and toCountry are required' });
-    }
-    const c = await Corridor.create({
-      fromCountry,
-      toCountry,
-      fromCode: fromCode || '',
-      toCode: toCode || '',
-      whtRate: whtRate || '',
-      dtaaRate: dtaaRate || '',
-      highlight: highlight || '',
-      notes: notes || '',
-      status: status || 'Active',
-    });
+    const c = await Corridor.create(req.body);
     res.status(201).json({ success: true, data: c });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });
 
-router.put('/corridors/:id', auth, requireAdmin, async (req, res) => {
+router.put('/corridors/:id', validateBody(corridorSchema.partial()), async (req, res) => {
   try {
-    const { fromCountry, toCountry, fromCode, toCode, whtRate, dtaaRate, highlight, notes, status } = req.body;
     const updated = await Corridor.findByIdAndUpdate(
       req.params.id,
-      { $set: { fromCountry, toCountry, fromCode, toCode, whtRate, dtaaRate, highlight, notes, status, updatedAt: new Date() } },
+      { $set: { ...req.body, updatedAt: new Date() } },
       { new: true }
     );
     if (!updated) return res.status(404).json({ success: false, message: 'Corridor not found' });
     res.json({ success: true, data: updated });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to update corridor.' });
   }
 });
 
-router.delete('/corridors/:id', auth, requireAdmin, async (req, res) => {
-  await Corridor.findByIdAndDelete(req.params.id);
-  res.json({ success: true, message: 'Corridor removed' });
+router.delete('/corridors/:id', async (req, res) => {
+  try {
+    await Corridor.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'Corridor removed' });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to remove corridor.' });
+  }
 });
 
-// ── CALCULATOR RULES ──────────────────────────────────────────────
-// Public read so Calculator page can fetch live rules
+// ── CALCULATOR RULES ─────────────────────────────────────────────
 router.get('/calculator-rules', async (req, res) => {
   try {
     let rules = await CalculatorRules.findOne().sort({ updatedAt: -1 });
-    if (!rules) {
-      rules = await CalculatorRules.create({});
-    }
+    if (!rules) rules = await CalculatorRules.create({});
     res.json({ success: true, data: rules });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });
 
-router.put('/calculator-rules', auth, requireAdmin, async (req, res) => {
+router.put('/calculator-rules', validateBody(calcRulesSchema), async (req, res) => {
   try {
     const { defaultWhtRate, dtaaRate, gstRate, notes } = req.body;
     let rules = await CalculatorRules.findOne().sort({ updatedAt: -1 });
     if (!rules) {
       rules = await CalculatorRules.create({ defaultWhtRate, dtaaRate, gstRate, notes, updatedBy: req.user?.name || 'Admin' });
     } else {
-      rules.defaultWhtRate = defaultWhtRate ?? rules.defaultWhtRate;
-      rules.dtaaRate = dtaaRate ?? rules.dtaaRate;
-      rules.gstRate = gstRate ?? rules.gstRate;
-      rules.notes = notes ?? rules.notes;
+      rules.defaultWhtRate = defaultWhtRate;
+      rules.dtaaRate = dtaaRate;
+      rules.gstRate = gstRate;
+      rules.notes = notes;
       rules.updatedAt = new Date();
       rules.updatedBy = req.user?.name || 'Admin';
       await rules.save();
     }
     res.json({ success: true, data: rules });
-  } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+// ── #14 DAILY BACKUP SNAPSHOT CONTROLS ───────────────────────────
+router.get('/backups', async (req, res) => {
+  try {
+    res.json({ success: true, data: listBackups() });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+router.post('/backups', async (req, res) => {
+  try {
+    const snapshotInfo = await runBackup({ disconnectAfter: false });
+    res.status(201).json({
+      success: true,
+      message: 'Encrypted off-site snapshot backup created successfully.',
+      data: snapshotInfo,
+    });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });
 

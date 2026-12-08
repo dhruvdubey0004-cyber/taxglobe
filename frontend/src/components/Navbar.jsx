@@ -5,6 +5,7 @@ import {
   User, Menu, X, Wifi, WifiOff, Users, Sparkles, ChevronDown,
   ShieldCheck, Lock, Briefcase
 } from 'lucide-react';
+import { ADMIN_ROUTE } from '../utils';
 
 export default function Navbar({
   activeTab,
@@ -37,7 +38,7 @@ export default function Navbar({
     { id: 'simulator', label: 'HoldCo Simulator', icon: Layers },
     { id: 'treaties', label: 'Treaty Rules', icon: BookOpen },
     { id: 'corridors', label: 'Corridors', icon: Map },
-    ...(user?.role === 'Admin' ? [{ id: 'admin', label: 'Admin Panel', icon: ShieldCheck }] : []),
+    ...(user?.role === 'Admin' ? [{ id: ADMIN_ROUTE, label: 'Admin Panel', icon: ShieldCheck }] : []),
   ];
 
   return (
@@ -167,7 +168,7 @@ export default function Navbar({
                         {user.role === 'Admin' && (
                           <button
                             onClick={() => {
-                              setActiveTab('admin');
+                              setActiveTab(ADMIN_ROUTE);
                               setAuthDropdownOpen(false);
                             }}
                             className="w-full text-left px-3 py-2 text-xs font-semibold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2 transition-colors"
@@ -264,18 +265,6 @@ export default function Navbar({
                         Sign In / Register
                       </button>
 
-                      <div className="border-t border-gray-100 my-1" />
-
-                      <button
-                        onClick={() => {
-                          setAuthDropdownOpen(false);
-                          setActiveTab('admin');
-                        }}
-                        className="w-full text-left px-3.5 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50 flex items-center gap-2.5 transition-colors"
-                      >
-                        <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                        Admin Panel
-                      </button>
                     </motion.div>
                   )}
                 </AnimatePresence>

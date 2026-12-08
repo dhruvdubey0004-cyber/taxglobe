@@ -8,7 +8,7 @@ import {
   DollarSign, Sparkles, Building2, MapPin, Settings, Calculator,
   Edit2, Save, PlusCircle, ArrowUpDown, StickyNote, Download
 } from 'lucide-react';
-import { apiFetch, formatCurrency, getCountryInfo, WORLD_COUNTRIES } from '../utils';
+import { apiFetch, formatCurrency, getCountryInfo, WORLD_COUNTRIES, validateStrongPassword } from '../utils';
 
 const COUNTRY_LOOKUP = {
   IN: { name: 'India', flag: '🇮🇳' },
@@ -137,6 +137,9 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
 
   // Add User Modal State
   const [showAddUserModal, setShowAddUserModal] = useState(false);
+  const [documentsList, setDocumentsList] = useState([]);
+  const [backupsList, setBackupsList] = useState([]);
+  const [creatingBackup, setCreatingBackup] = useState(false);
   const [newUserForm, setNewUserForm] = useState({
     name: '',
     email: '',
@@ -155,7 +158,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
     }
     setLoading(true);
     try {
-      const [statsRes, usersRes, onbRes, otpsRes, treatiesRes, simsRes, svcsRes, corrsRes, rulesRes] = await Promise.allSettled([
+      const [statsRes, usersRes, onbRes, otpsRes, treatiesRes, simsRes, svcsRes, corrsRes, rulesRes, docsRes, backupsRes] = await Promise.allSettled([
         apiFetch('/api/admin/stats'),
         apiFetch('/api/admin/users'),
         apiFetch('/api/admin/onboarding'),
@@ -165,6 +168,8 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
         apiFetch('/api/admin/services/all'),
         apiFetch('/api/admin/corridors'),
         apiFetch('/api/admin/calculator-rules'),
+        apiFetch('/api/admin/documents'),
+        apiFetch('/api/admin/backups'),
       ]);
 
       if (statsRes.status === 'fulfilled' && statsRes.value?.success) {
@@ -195,6 +200,12 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
         const r = rulesRes.value.data;
         setCalcRules({ defaultWhtRate: r.defaultWhtRate, dtaaRate: r.dtaaRate, gstRate: r.gstRate, notes: r.notes || '' });
         setCalcRulesId(r._id);
+      }
+      if (docsRes.status === 'fulfilled' && docsRes.value?.data) {
+        setDocumentsList(docsRes.value.data);
+      }
+      if (backupsRes.status === 'fulfilled' && backupsRes.value?.data) {
+        setBackupsList(backupsRes.value.data);
       }
     } catch (err) {
       showToast?.(`Error loading admin data: ${err.message}`, 'error');
@@ -240,8 +251,8 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
       showToast?.('Please fill in name, email, and password', 'error');
       return;
     }
-    if (newUserForm.password.length < 6) {
-      showToast?.('Password must be at least 6 characters', 'error');
+    if (!validateStrongPassword(newUserForm.password).valid) {
+      showToast?.('Strong Password Policy: min 8 chars with at least 1 number and 1 symbol', 'error');
       return;
     }
     setCreatingUser(true);
@@ -260,6 +271,50 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
       showToast?.(err.message || 'Failed to add user', 'error');
     } finally {
       setCreatingUser(false);
+    }
+  }
+
+  async function handleVerifyOnboarding(id, verificationStatus) {
+    try {
+      const res = await apiFetch(`/api/admin/onboarding/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ verificationStatus }),
+      });
+      if (res.success && res.data) {
+        setOnboardingList(prev => prev.map(item => (item._id === id ? res.data : item)));
+        showToast?.(`Lead verification marked ${verificationStatus}`, 'success');
+      }
+    } catch (err) {
+      showToast?.(err.message || 'Failed to update KYC verification', 'error');
+    }
+  }
+
+  async function handleVerifyDocument(id, status) {
+    try {
+      const res = await apiFetch(`/api/admin/documents/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      });
+      if (res.success && res.data) {
+        setDocumentsList(prev => prev.map(doc => (doc._id === id ? { ...doc, status: res.data.status } : doc)));
+        showToast?.(`Document ${status}`, 'success');
+      }
+    } catch (err) {
+      showToast?.(err.message || 'Failed to update document status', 'error');
+    }
+  }
+
+  async function handleRunBackup() {
+    setCreatingBackup(true);
+    try {
+      const res = await apiFetch('/api/admin/backups', { method: 'POST' });
+      showToast?.(res.message || 'Encrypted backup snapshot saved.', 'success');
+      const listRes = await apiFetch('/api/admin/backups');
+      if (listRes?.data) setBackupsList(listRes.data);
+    } catch (err) {
+      showToast?.(err.message || 'Backup failed', 'error');
+    } finally {
+      setCreatingBackup(false);
     }
   }
 
@@ -472,6 +527,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
     { id: 'users', label: `Users (${usersList.length})`, icon: Users },
     { id: 'onboarding', label: `Onboarding Leads (${pureOnboardingList.length})`, icon: FileText },
     { id: 'service-leads', label: `Service Leads (${serviceLeadsList.length})`, icon: Sparkles },
+    { id: 'documents', label: `KYC Docs (${documentsList.length})`, icon: ShieldCheck },
     { id: 'otps', label: `OTP Audits (${otpList.length})`, icon: KeyRound },
     { id: 'treaties', label: `Treaties (${treatyList.length})`, icon: Globe },
     { id: 'simulations', label: `Simulations (${simulationList.length})`, icon: Layers },
@@ -632,6 +688,46 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                 })}
               </div>
             </div>
+          </div>
+
+          {/* #14 Off-Site Daily Backup Snapshot Control Card */}
+          <div className="glass rounded-3xl p-6 border border-white/80 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="font-bold text-gray-900 text-sm flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-emerald-600" /> Automated Daily Off-Site Backups (30-Day Retention)
+                </h3>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Compressed database snapshots stored outside the web directory (`npm run backup` daily cron or manual trigger).
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleRunBackup}
+                disabled={creatingBackup}
+                className="btn-primary py-2 px-4 text-xs flex items-center gap-1.5 self-start sm:self-auto"
+              >
+                {creatingBackup ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+                {creatingBackup ? 'Creating Snapshot...' : 'Create Off-Site Backup'}
+              </button>
+            </div>
+            {backupsList.length === 0 ? (
+              <div className="text-xs text-gray-400 bg-gray-50/80 border border-gray-100 rounded-xl p-3">
+                No manual snapshots created in this container yet. Trigger a snapshot above or schedule `npm run backup`.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {backupsList.slice(0, 6).map(b => (
+                  <div key={b.filename} className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/70 text-xs">
+                    <div className="font-mono font-bold text-emerald-900 truncate">{b.filename}</div>
+                    <div className="text-[11px] text-gray-500 mt-1 flex items-center justify-between">
+                      <span>{b.sizeBytes ? `${(b.sizeBytes / 1024).toFixed(1)} KB` : 'Snapshot'}</span>
+                      <span>{b.createdAt ? new Date(b.createdAt).toLocaleString() : '—'}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -939,6 +1035,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   <th className="py-3 px-3">Role</th>
                   <th className="py-3 px-3">Contact</th>
                   <th className="py-3 px-3">OTP Status</th>
+                  <th className="py-3 px-3">KYC &amp; Approval</th>
                   <th className="py-3 px-3">Service / Business</th>
                   <th className="py-3 px-3">Corridors & Clients (Step 3)</th>
                   <th className="py-3 px-3">Flow & Currency</th>
@@ -1015,6 +1112,44 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                               <AlertTriangle className="w-3 h-3 text-amber-600" /> Pending
                             </span>
                           )}
+                        </td>
+
+                        {/* KYC & Encrypted Fields Approval */}
+                        <td className="py-3 px-3 whitespace-nowrap" onClick={e => e.stopPropagation()}>
+                          <div className="space-y-1">
+                            <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                              item.verificationStatus === 'Verified'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : item.verificationStatus === 'Rejected'
+                                ? 'bg-red-50 text-red-700 border-red-200'
+                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                            }`}>
+                              {item.verificationStatus || 'Pending'}
+                            </span>
+                            {(item.panNumber || item.aadharNumber) && (
+                              <div className="text-[10px] font-mono text-gray-500">
+                                {item.panNumber ? `PAN: ${item.panNumber}` : ''}
+                                {item.panNumber && item.aadharNumber ? ' · ' : ''}
+                                {item.aadharNumber ? `UID: ${item.aadharNumber}` : ''}
+                              </div>
+                            )}
+                            <div className="flex items-center gap-1 pt-0.5">
+                              <button
+                                type="button"
+                                onClick={() => handleVerifyOnboarding(item._id, 'Verified')}
+                                className="px-2 py-0.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold"
+                              >
+                                Approve
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleVerifyOnboarding(item._id, 'Rejected')}
+                                className="px-2 py-0.5 rounded-md bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[10px] font-bold"
+                              >
+                                Reject
+                              </button>
+                            </div>
+                          </div>
                         </td>
 
                         {/* Service / Business */}
@@ -1744,6 +1879,87 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
         )}
       </AnimatePresence>
 
+      {/* 4B. KYC DOCUMENTS VERIFICATION TAB */}
+      {activeSubTab === 'documents' && (
+        <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-lg font-bold text-gray-900">Uploaded KYC Documents ({documentsList.length})</h3>
+              <p className="text-xs text-gray-500">
+                Strictly PDF / JPG files scanned by magic bytes and stored outside the web root.
+              </p>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead>
+                <tr className="border-b border-gray-200/80 text-gray-500 uppercase tracking-wider text-[10px]">
+                  <th className="py-3 px-3">User / Account</th>
+                  <th className="py-3 px-3">Doc Type</th>
+                  <th className="py-3 px-3">Stored File (UUID)</th>
+                  <th className="py-3 px-3">Size</th>
+                  <th className="py-3 px-3">Status</th>
+                  <th className="py-3 px-3 text-right">Review Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {documentsList.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-gray-400">
+                      No KYC documents uploaded yet.
+                    </td>
+                  </tr>
+                ) : (
+                  documentsList.map(doc => (
+                    <tr key={doc._id} className="hover:bg-gray-50/60 transition-colors">
+                      <td className="py-3 px-3">
+                        <div className="font-bold text-gray-900">{doc.userId?.name || 'User'}</div>
+                        <div className="text-[11px] font-mono text-gray-500">{doc.userId?.email || '—'}</div>
+                      </td>
+                      <td className="py-3 px-3 font-bold text-emerald-700">{doc.docType}</td>
+                      <td className="py-3 px-3 font-mono text-gray-700">{doc.storedName || '—'}</td>
+                      <td className="py-3 px-3 text-gray-500">
+                        {doc.sizeBytes ? `${(doc.sizeBytes / 1024).toFixed(1)} KB` : '—'}
+                      </td>
+                      <td className="py-3 px-3">
+                        <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                          doc.status === 'Verified'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : doc.status === 'Rejected'
+                            ? 'bg-red-50 text-red-700 border-red-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                        }`}>
+                          {doc.status || 'Pending'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => handleVerifyDocument(doc._id, 'Verified')}
+                            className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleVerifyDocument(doc._id, 'Rejected')}
+                            className="px-2.5 py-1 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-[11px] font-bold inline-flex items-center gap-1"
+                          >
+                            <XCircle className="w-3.5 h-3.5" /> Reject
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {/* 4. OTP AUDIT TAB */}
       {activeSubTab === 'otps' && (
         <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-4">
@@ -1761,7 +1977,9 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
               <thead>
                 <tr className="border-b border-gray-200/80 text-gray-500 uppercase tracking-wider text-[10px]">
                   <th className="py-3 px-3">Email Address</th>
-                  <th className="py-3 px-3">Active OTP Code</th>
+                  <th className="py-3 px-3">Purpose</th>
+                  <th className="py-3 px-3">OTP Status</th>
+                  <th className="py-3 px-3">Attempts / State</th>
                   <th className="py-3 px-3">Generated At</th>
                   <th className="py-3 px-3 text-right">Actions</th>
                 </tr>
@@ -1769,7 +1987,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
               <tbody className="divide-y divide-gray-100">
                 {otpList.length === 0 ? (
                   <tr>
-                    <td colSpan={4} className="py-6 text-center text-gray-400">
+                    <td colSpan={6} className="py-6 text-center text-gray-400">
                       No active OTP requests right now (OTPs expire in 5 minutes).
                     </td>
                   </tr>
@@ -1777,10 +1995,14 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   otpList.map(item => (
                     <tr key={item._id} className="hover:bg-gray-50/60 transition-colors">
                       <td className="py-3 px-3 font-mono font-medium text-gray-900">{item.email}</td>
+                      <td className="py-3 px-3 uppercase font-bold text-[10px] text-gray-600">{item.purpose || 'general'}</td>
                       <td className="py-3 px-3">
-                        <span className="font-mono font-bold tracking-widest text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                          {item.otp}
+                        <span className="font-mono font-bold tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                          {item.otp || 'PROTECTED'}
                         </span>
+                      </td>
+                      <td className="py-3 px-3 text-gray-500">
+                        {item.attempts ?? 0}/3 {item.used ? '· Used' : ''}
                       </td>
                       <td className="py-3 px-3 text-gray-400">
                         {item.createdAt ? new Date(item.createdAt).toLocaleTimeString() : '—'}
@@ -2522,7 +2744,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Rajesh Kumar or Acme Tech"
+                    placeholder="Enter full name or entity name"
                     value={newUserForm.name}
                     onChange={e => setNewUserForm(f => ({ ...f, name: e.target.value }))}
                     className="input-field py-2.5 text-xs sm:text-sm"
@@ -2534,7 +2756,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   <input
                     type="email"
                     required
-                    placeholder="user@example.com"
+                    placeholder="Enter email address"
                     value={newUserForm.email}
                     onChange={e => setNewUserForm(f => ({ ...f, email: e.target.value }))}
                     className="input-field py-2.5 text-xs sm:text-sm"
@@ -2542,15 +2764,16 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                 </div>
 
                 <div>
-                  <label className="label-sm">Password *</label>
+                  <label className="label-sm">Strong Password *</label>
                   <input
                     type="password"
                     required
-                    placeholder="Minimum 6 characters"
+                    placeholder="Min 8 chars, 1 number & 1 symbol"
                     value={newUserForm.password}
                     onChange={e => setNewUserForm(f => ({ ...f, password: e.target.value }))}
                     className="input-field py-2.5 text-xs sm:text-sm"
                   />
+                  <p className="text-[10px] text-gray-400 mt-1">Must include 8+ characters, 1 number, and 1 symbol (bcrypt hashed).</p>
                 </div>
 
                 <div>

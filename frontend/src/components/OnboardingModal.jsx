@@ -5,7 +5,7 @@ import {
   Laptop, Briefcase, Globe, TrendingUp, ShieldCheck, CheckCircle2,
   Mail, Phone, KeyRound, Loader2
 } from 'lucide-react';
-import { apiFetch } from '../utils';
+import { apiFetch, MOBILE_REGEX } from '../utils';
 
 const BUSINESS_TYPES = [
   { id: 'SaaS', label: 'SaaS & Digital IP', icon: Laptop, desc: 'Software, APIs & IP licensing' },
@@ -133,8 +133,8 @@ export default function OnboardingModal({ isOpen, onClose, onComplete, showToast
       setStep(1);
       return;
     }
-    if (!form.phone.trim()) {
-      showToast('Please enter your phone number', 'error');
+    if (!form.phone.trim() || !MOBILE_REGEX.test(form.phone.trim())) {
+      showToast('Please enter a valid 10–15 digit mobile number', 'error');
       setStep(1);
       return;
     }
@@ -236,7 +236,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete, showToast
                     <input
                       type="text"
                       className="input-field py-3 text-base"
-                      placeholder="e.g. Dhruv Dubey or Acme Tech Pvt Ltd"
+                      placeholder="Enter full name or entity name"
                       value={form.name}
                       onChange={e => setForm(f => ({ ...f, name: e.target.value }))}
                       autoFocus
@@ -257,7 +257,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete, showToast
                       <input
                         type="email"
                         className={`input-field py-3 text-base flex-1 ${otpVerified ? 'bg-emerald-50/50 border-emerald-200' : ''}`}
-                        placeholder="you@example.com"
+                        placeholder="Enter email address"
                         value={form.email}
                         onChange={e => {
                           setForm(f => ({ ...f, email: e.target.value }));
@@ -341,7 +341,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete, showToast
                     <input
                       type="tel"
                       className="input-field py-3 text-base"
-                      placeholder="+91 9876543210"
+                      placeholder="Enter phone number"
                       value={form.phone}
                       onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
                     />

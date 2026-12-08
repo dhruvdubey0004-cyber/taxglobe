@@ -53,7 +53,7 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
 
   // Fetch live admin calculator rules
   useEffect(() => {
-    apiFetch('/api/admin/calculator-rules')
+    apiFetch('/api/public/calculator-rules')
       .then(res => { if (res?.success && res.data) setCalcRules(res.data); })
       .catch(() => {});
   }, []);

@@ -5,7 +5,7 @@ import {
   CreditCard, CheckCircle2, ShieldCheck, AlertCircle, Loader2,
   FileText, Globe2, HelpCircle
 } from 'lucide-react';
-import { apiFetch } from '../utils';
+import { apiFetch, MOBILE_REGEX, PAN_REGEX, AADHAAR_REGEX } from '../utils';
 
 export default function ServiceEnquiryModal({ service, isOpen, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
@@ -17,6 +17,7 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
     monthlyCrossBorderIncome: '<10L',
     // SRV-02
     panNumber: '',
+    aadharNumber: '',
     filingNeeded: ['TRC', 'Form 15CA/CB'],
     remittanceAmount: '',
     // SRV-03
@@ -78,8 +79,8 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
       setError('Please provide a valid Email address.');
       return;
     }
-    if (!formData.phone.trim()) {
-      setError('Please provide your Phone or WhatsApp number.');
+    if (!formData.phone.trim() || !MOBILE_REGEX.test(formData.phone.trim())) {
+      setError('Please provide a valid 10–15 digit Phone / WhatsApp number.');
       return;
     }
     if (!formData.companyName.trim()) {
@@ -87,9 +88,19 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
       return;
     }
 
-    if (service.code === 'SRV-02' && formData.filingNeeded.length === 0) {
-      setError('Please select at least one statutory filing needed (TRC, Form 15CA/CB, or Form 10F).');
-      return;
+    if (service.code === 'SRV-02') {
+      if (!PAN_REGEX.test(formData.panNumber.trim().toUpperCase())) {
+        setError('Please enter a valid 10-character PAN (format: ABCDE1234F).');
+        return;
+      }
+      if (formData.aadharNumber?.trim() && !AADHAAR_REGEX.test(formData.aadharNumber.replace(/\s+/g, ''))) {
+        setError('Aadhaar must be exactly 12 digits.');
+        return;
+      }
+      if (formData.filingNeeded.length === 0) {
+        setError('Please select at least one statutory filing needed (TRC, Form 15CA/CB, or Form 10F).');
+        return;
+      }
     }
 
     setLoading(true);
@@ -106,6 +117,7 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
         monthlyCrossBorderIncome: service.code === 'SRV-01' ? formData.monthlyCrossBorderIncome : '',
         // SRV-02
         panNumber: service.code === 'SRV-02' ? formData.panNumber.trim().toUpperCase() : '',
+        aadharNumber: service.code === 'SRV-02' ? formData.aadharNumber.replace(/\s+/g, '') : '',
         filingNeeded: service.code === 'SRV-02' ? formData.filingNeeded : [],
         remittanceAmount: service.code === 'SRV-02' ? formData.remittanceAmount.trim() : '',
         // SRV-03
@@ -351,7 +363,7 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
                       </label>
                       <input
                         type="text"
-                        placeholder="ABCDE1234F"
+                        placeholder="Enter PAN number"
                         maxLength={10}
                         value={formData.panNumber}
                         onChange={e => setFormData({ ...formData, panNumber: e.target.value.toUpperCase() })}
@@ -364,12 +376,27 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
                       </label>
                       <input
                         type="text"
-                        placeholder="e.g. $25,000 or ₹20 Lakhs"
+                        placeholder="Enter remittance amount"
                         value={formData.remittanceAmount}
                         onChange={e => setFormData({ ...formData, remittanceAmount: e.target.value })}
                         className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 bg-white font-medium"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+                      Aadhaar Number (Optional · 12 Digits, AES-256 Encrypted)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={12}
+                      placeholder="12-digit Aadhaar (encrypted before saving)"
+                      value={formData.aadharNumber}
+                      onChange={e => setFormData({ ...formData, aadharNumber: e.target.value.replace(/\D/g, '') })}
+                      className="w-full px-3 py-2 text-xs sm:text-sm rounded-xl border border-gray-200 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20 bg-white font-mono"
+                    />
                   </div>
 
                   <div>
