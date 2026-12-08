@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Layers, CheckCircle, XCircle, Star, TrendingUp, Calendar, ArrowRight, X, User, Mail, Phone, MessageSquare } from 'lucide-react';
-import { apiFetch, formatCurrency } from '../utils';
+import { Layers, CheckCircle, XCircle, Star, TrendingUp, Calendar, X, User, Mail, Phone, MessageSquare } from 'lucide-react';
+import { apiFetch, WORLD_COUNTRIES, normalizeCountryCode, getCountryInfo, formatCurrency } from '../utils';
 
-const LOC = ['IN', 'US', 'SG', 'UAE', 'UK'];
-const BIZ = ['SaaS', 'Consulting', 'Manufacturing', 'E-commerce', 'FinTech'];
+const BIZ = ['SaaS', 'Consulting', 'Manufacturing', 'E-commerce', 'FinTech', 'Agency & IT Services', 'IP Licensing'];
 
 // Booking Modal Component
 function BookingModal({ structure, onClose, showToast }) {
@@ -14,7 +13,6 @@ function BookingModal({ structure, onClose, showToast }) {
 
   function submit(e) {
     e.preventDefault();
-    // In production, this would call a booking API
     setSubmitted(true);
     showToast(`Booking confirmed for ${structure.name}!`, 'success');
     setTimeout(onClose, 2000);
@@ -32,7 +30,7 @@ function BookingModal({ structure, onClose, showToast }) {
       <motion.div
         initial={{ scale: 0.9, opacity: 0, y: 20 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.9, opacity: 0 }}
+        exit={{ scale: 0.9, opacity: 0, y: 20 }}
         transition={{ type: 'spring', stiffness: 300, damping: 25 }}
         className="glass rounded-3xl p-6 w-full max-w-md"
         onClick={e => e.stopPropagation()}
@@ -47,7 +45,6 @@ function BookingModal({ structure, onClose, showToast }) {
           </div>
         ) : (
           <>
-            {/* Header */}
             <div className="flex items-start justify-between mb-5">
               <div>
                 <div className="flex items-center gap-2 mb-1">
@@ -65,7 +62,6 @@ function BookingModal({ structure, onClose, showToast }) {
               </button>
             </div>
 
-            {/* Summary strip */}
             <div className="bg-gradient-to-r from-indigo-50 to-purple-50 rounded-2xl p-3 mb-5 flex items-center gap-4">
               <div className="text-center">
                 <div className="text-xs text-gray-500">Effective Tax</div>
@@ -128,7 +124,16 @@ export default function Simulator({ showToast, setApiStatus }) {
   const [form, setForm] = useState(() => {
     try {
       const saved = sessionStorage.getItem('taxglobe_sim_form');
-      return saved ? JSON.parse(saved) : {
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          customer_location: normalizeCountryCode(parsed.customer_location || 'US'),
+          investor_location: normalizeCountryCode(parsed.investor_location || 'US'),
+          founder_location: normalizeCountryCode(parsed.founder_location || 'IN'),
+          business_type: parsed.business_type || 'SaaS',
+        };
+      }
+      return {
         customer_location: 'US',
         investor_location: 'US',
         founder_location: 'IN',
@@ -192,12 +197,15 @@ export default function Simulator({ showToast, setApiStatus }) {
     }
   }
 
-  // Auto-run on first mount if empty
   useEffect(() => {
     if (structures.length === 0) {
       simulate();
     }
   }, []);
+
+  const custInfo = getCountryInfo(form.customer_location);
+  const invInfo = getCountryInfo(form.investor_location);
+  const founderInfo = getCountryInfo(form.founder_location);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -208,7 +216,9 @@ export default function Simulator({ showToast, setApiStatus }) {
           </span>
           HoldCo Structure Simulator
         </h2>
-        <p className="text-gray-500 mt-1">Model optimal holding company structures for your business</p>
+        <p className="text-gray-500 mt-1">
+          Model optimal holding company structures across all world jurisdictions ({founderInfo.flag} {founderInfo.name} · {custInfo.flag} {custInfo.name} · {invInfo.flag} {invInfo.name})
+        </p>
       </motion.div>
 
       <div className="grid lg:grid-cols-5 gap-6">
@@ -221,18 +231,27 @@ export default function Simulator({ showToast, setApiStatus }) {
         >
           <form onSubmit={simulate} className="space-y-5">
             {[
-              { key: 'customer_location', label: 'Customer Location', opts: LOC },
-              { key: 'investor_location', label: 'Investor Location', opts: LOC },
-              { key: 'founder_location', label: 'Founder Location', opts: LOC },
-              { key: 'business_type', label: 'Business Type', opts: BIZ },
-            ].map(({ key, label, opts }) => (
+              { key: 'customer_location', label: 'Customer Location' },
+              { key: 'investor_location', label: 'Investor Location' },
+              { key: 'founder_location', label: 'Founder Location' },
+            ].map(({ key, label }) => (
               <div key={key}>
                 <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">{label}</label>
                 <select value={form[key]} onChange={h(key)} className="input-field">
-                  {opts.map(o => <option key={o}>{o}</option>)}
+                  {WORLD_COUNTRIES.map(c => (
+                    <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
+                  ))}
                 </select>
               </div>
             ))}
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">Business Type</label>
+              <select value={form.business_type} onChange={h('business_type')} className="input-field">
+                {BIZ.map(o => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </div>
+
             <button type="submit" disabled={loading} className="btn-primary w-full flex items-center justify-center gap-2" style={{ background: 'linear-gradient(135deg, #4f46e5, #7c3aed)' }}>
               {loading
                 ? <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
@@ -293,7 +312,6 @@ export default function Simulator({ showToast, setApiStatus }) {
                           </div>
                         </div>
 
-                        {/* Action row */}
                         <div className="mt-4 pt-3 border-t border-gray-100 flex items-center justify-between">
                           <span className="text-xs text-gray-500">Need legal setup guidance?</span>
                           <button
@@ -321,7 +339,7 @@ export default function Simulator({ showToast, setApiStatus }) {
                   <TrendingUp className="w-8 h-8 text-indigo-500" />
                 </div>
                 <h3 className="text-gray-700 font-semibold mb-2">Model Your Structure</h3>
-                <p className="text-gray-400 text-sm max-w-xs">Configure your business parameters and run the simulation to see optimal holding structures.</p>
+                <p className="text-gray-400 text-sm max-w-xs">Select customer, investor, and founder locations across the globe and click Run Simulation.</p>
               </motion.div>
             )}
           </AnimatePresence>

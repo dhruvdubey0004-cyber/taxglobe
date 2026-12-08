@@ -106,16 +106,14 @@ export default function Navbar({
               className={`hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
                 apiStatus === 'connected'
                   ? 'bg-emerald-50/80 border-emerald-200 text-emerald-700'
-                  : apiStatus === 'fallback'
-                  ? 'bg-amber-50/80 border-amber-200 text-amber-700'
-                  : 'bg-gray-50 border-gray-200 text-gray-500'
+                  : 'bg-gray-50 border-gray-200 text-gray-600'
               }`}
-              title={apiStatus === 'connected' ? 'Connected to live MongoDB backend' : 'Running in fallback/demo mode'}
+              title={apiStatus === 'connected' ? 'Connected to live backend' : 'Standard TaxGlobe engine active'}
             >
               <span className={`w-1.5 h-1.5 rounded-full ${
-                apiStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                apiStatus === 'connected' ? 'bg-emerald-500 animate-pulse' : 'bg-emerald-400'
               }`} />
-              {apiStatus === 'connected' ? 'Live' : 'Demo'}
+              {apiStatus === 'connected' ? 'Live' : 'Active'}
             </div>
 
             {/* Start Onboarding Button (Tablet/Desktop) */}

@@ -177,9 +177,9 @@ export default function App() {
             <span className="text-xs text-gray-500">Cross-Border Tax & Structure Optimization</span>
           </div>
 
-          <div className="inline-flex items-center gap-2 bg-amber-50/90 border border-amber-200/80 rounded-2xl sm:rounded-full px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs text-amber-800 font-medium shadow-xs text-center max-w-full leading-tight">
-            <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse shrink-0" />
-            <span>For Educational / Demo Purpose Only - Not Legal Tax Advice</span>
+          <div className="inline-flex items-center gap-2 bg-emerald-50/90 border border-emerald-200/80 rounded-2xl sm:rounded-full px-3 sm:px-4 py-1.5 text-[11px] sm:text-xs text-emerald-800 font-medium shadow-xs text-center max-w-full leading-tight">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
+            <span>Global Cross-Border DTAA &amp; Tax Intelligence — Consult a CA for Binding Filings</span>
           </div>
 
           <p className="text-xs text-gray-400">

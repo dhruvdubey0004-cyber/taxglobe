@@ -3,8 +3,14 @@ const mongoose = require('mongoose');
 const corridorSchema = new mongoose.Schema({
   fromCountry: { type: String, required: true, trim: true },
   toCountry: { type: String, required: true, trim: true },
-  whtRate: { type: String, default: '' }, // e.g. "15%"
-  dtaaRate: { type: String, default: '' }, // e.g. "10%"
+  fromCode: { type: String, default: '' },
+  toCode: { type: String, default: '' },
+  whtRate: { type: String, default: '' },
+  dtaaRate: { type: String, default: '' },
+  highlight: { type: String, default: '' },
+  tags: { type: [String], default: [] },
+  treaties: { type: Number, default: 4 },
+  avgSavings: { type: String, default: '' },
   notes: { type: String, default: '' },
   status: { type: String, enum: ['Active', 'Inactive'], default: 'Active' },
   createdAt: { type: Date, default: Date.now },

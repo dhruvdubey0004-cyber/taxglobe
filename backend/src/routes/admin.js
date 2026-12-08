@@ -11,6 +11,7 @@ const Simulation = require('../models/simulation');
 const ServicePricing = require('../models/servicePricing');
 const Corridor = require('../models/corridor');
 const CalculatorRules = require('../models/calculatorRules');
+const { REAL_CORRIDORS, REAL_TREATIES } = require('../data/worldTaxData');
 
 // Helper – allow only admin users
 function requireAdmin(req, res, next) {
@@ -65,17 +66,13 @@ async function seedDefaultServices() {
   ]);
 }
 
-// ── SEED helper: seed default corridors if none exist ─────────────
+// ── SEED helper: seed real-world global corridors if none or legacy ────
 async function seedDefaultCorridors() {
-  const count = await Corridor.countDocuments();
-  if (count > 0) return;
-  await Corridor.insertMany([
-    { fromCountry: 'India', toCountry: 'USA', whtRate: '30%', dtaaRate: '15%', status: 'Active' },
-    { fromCountry: 'India', toCountry: 'UK', whtRate: '20%', dtaaRate: '15%', status: 'Active' },
-    { fromCountry: 'India', toCountry: 'Singapore', whtRate: '15%', dtaaRate: '10%', status: 'Active' },
-    { fromCountry: 'India', toCountry: 'UAE', whtRate: '20%', dtaaRate: '0%', status: 'Active' },
-    { fromCountry: 'India', toCountry: 'Australia', whtRate: '15%', dtaaRate: '15%', status: 'Active' },
-  ]);
+  const existing = await Corridor.find().lean();
+  const isLegacy = existing.length === 0 || (existing.length <= 5 && existing.every(c => !c.highlight && !c.notes));
+  if (!isLegacy) return;
+  await Corridor.deleteMany({});
+  await Corridor.insertMany(REAL_CORRIDORS);
 }
 
 // ── OVERALL STATS ────────────────────────────────────────────────
@@ -220,6 +217,12 @@ router.delete('/otps/:id', auth, requireAdmin, async (req, res) => {
 
 // ── DATA: TREATIES & SIMULATIONS ────────────────────────
 router.get('/treaties', auth, requireAdmin, async (req, res) => {
+  const existing = await Treaty.find().lean();
+  const isLegacyDemo = existing.length === 0 || (existing.length <= 22 && existing.every(t => /^IN-(US|SG|UAE|UK) DTAA$/.test(t.source_reference || '')));
+  if (isLegacyDemo) {
+    await Treaty.deleteMany({});
+    await Treaty.insertMany(REAL_TREATIES);
+  }
   const treaties = await Treaty.find().sort({ from_country: 1, to_country: 1, income_type: 1 });
   const formatted = treaties.map(t => {
     const doc = t.toObject ? t.toObject() : t;
@@ -357,11 +360,21 @@ router.get('/corridors', auth, requireAdmin, async (req, res) => {
 
 router.post('/corridors', auth, requireAdmin, async (req, res) => {
   try {
-    const { fromCountry, toCountry, whtRate, dtaaRate, notes, status } = req.body;
+    const { fromCountry, toCountry, fromCode, toCode, whtRate, dtaaRate, highlight, notes, status } = req.body;
     if (!fromCountry || !toCountry) {
       return res.status(400).json({ success: false, message: 'fromCountry and toCountry are required' });
     }
-    const c = await Corridor.create({ fromCountry, toCountry, whtRate: whtRate || '', dtaaRate: dtaaRate || '', notes: notes || '', status: status || 'Active' });
+    const c = await Corridor.create({
+      fromCountry,
+      toCountry,
+      fromCode: fromCode || '',
+      toCode: toCode || '',
+      whtRate: whtRate || '',
+      dtaaRate: dtaaRate || '',
+      highlight: highlight || '',
+      notes: notes || '',
+      status: status || 'Active',
+    });
     res.status(201).json({ success: true, data: c });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
@@ -370,10 +383,10 @@ router.post('/corridors', auth, requireAdmin, async (req, res) => {
 
 router.put('/corridors/:id', auth, requireAdmin, async (req, res) => {
   try {
-    const { fromCountry, toCountry, whtRate, dtaaRate, notes, status } = req.body;
+    const { fromCountry, toCountry, fromCode, toCode, whtRate, dtaaRate, highlight, notes, status } = req.body;
     const updated = await Corridor.findByIdAndUpdate(
       req.params.id,
-      { $set: { fromCountry, toCountry, whtRate, dtaaRate, notes, status, updatedAt: new Date() } },
+      { $set: { fromCountry, toCountry, fromCode, toCode, whtRate, dtaaRate, highlight, notes, status, updatedAt: new Date() } },
       { new: true }
     );
     if (!updated) return res.status(404).json({ success: false, message: 'Corridor not found' });

@@ -8,7 +8,7 @@ import {
   DollarSign, Sparkles, Building2, MapPin, Settings, Calculator,
   Edit2, Save, PlusCircle, ArrowUpDown, StickyNote, Download
 } from 'lucide-react';
-import { apiFetch, formatCurrency } from '../utils';
+import { apiFetch, formatCurrency, getCountryInfo, WORLD_COUNTRIES } from '../utils';
 
 const COUNTRY_LOOKUP = {
   IN: { name: 'India', flag: '🇮🇳' },
@@ -49,13 +49,15 @@ const COUNTRY_FLAGS = {
 function getCountryFlag(nameOrCode) {
   if (!nameOrCode) return '🌐';
   const clean = String(nameOrCode).trim();
-  return COUNTRY_FLAGS[clean] || COUNTRY_FLAGS[clean.toUpperCase()] || '🌐';
+  if (COUNTRY_FLAGS[clean]) return COUNTRY_FLAGS[clean];
+  if (COUNTRY_FLAGS[clean.toUpperCase()]) return COUNTRY_FLAGS[clean.toUpperCase()];
+  return getCountryInfo(clean).flag || '🌐';
 }
 
 function getCountryDetails(code) {
   if (!code) return { name: 'Global', flag: '🌐' };
   const up = String(code).toUpperCase().trim();
-  return COUNTRY_LOOKUP[up] || { name: code, flag: '🌐' };
+  return COUNTRY_LOOKUP[up] || getCountryInfo(code);
 }
 
 export default function AdminPanel({ user, onOpenAuth, showToast }) {
@@ -353,10 +355,26 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
   function openCorridorModal(c = null) {
     if (c) {
       setEditingCorridor(c);
-      setCorridorForm({ fromCountry: c.fromCountry, toCountry: c.toCountry, whtRate: c.whtRate || '', dtaaRate: c.dtaaRate || '', notes: c.notes || '', status: c.status || 'Active' });
+      setCorridorForm({
+        fromCountry: c.fromCountry,
+        toCountry: c.toCountry,
+        whtRate: c.whtRate || '',
+        dtaaRate: c.dtaaRate || '',
+        highlight: c.highlight || '',
+        notes: c.notes || '',
+        status: c.status || 'Active',
+      });
     } else {
       setEditingCorridor(null);
-      setCorridorForm({ fromCountry: '', toCountry: '', whtRate: '', dtaaRate: '', notes: '', status: 'Active' });
+      setCorridorForm({
+        fromCountry: 'India',
+        toCountry: 'United States',
+        whtRate: '20%',
+        dtaaRate: '15%',
+        highlight: '',
+        notes: '',
+        status: 'Active',
+      });
     }
     setShowCorridorModal(true);
   }
@@ -2417,17 +2435,27 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="label-sm">From Country *</label>
-                    <input type="text" required placeholder="India" value={corridorForm.fromCountry} onChange={e => setCorridorForm(f => ({ ...f, fromCountry: e.target.value }))} className="input-field py-2 text-sm" />
+                    <select required value={corridorForm.fromCountry} onChange={e => setCorridorForm(f => ({ ...f, fromCountry: e.target.value }))} className="input-field py-2 text-sm">
+                      <option value="">Select country...</option>
+                      {WORLD_COUNTRIES.map(c => (
+                        <option key={c.code} value={c.name}>{c.flag} {c.name}</option>
+                      ))}
+                    </select>
                   </div>
                   <div>
                     <label className="label-sm">To Country *</label>
-                    <input type="text" required placeholder="USA" value={corridorForm.toCountry} onChange={e => setCorridorForm(f => ({ ...f, toCountry: e.target.value }))} className="input-field py-2 text-sm" />
+                    <select required value={corridorForm.toCountry} onChange={e => setCorridorForm(f => ({ ...f, toCountry: e.target.value }))} className="input-field py-2 text-sm">
+                      <option value="">Select country...</option>
+                      {WORLD_COUNTRIES.map(c => (
+                        <option key={c.code} value={c.name}>{c.flag} {c.name}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
                   <div>
                     <label className="label-sm">WHT Rate (domestic)</label>
-                    <input type="text" placeholder="30%" value={corridorForm.whtRate} onChange={e => setCorridorForm(f => ({ ...f, whtRate: e.target.value }))} className="input-field py-2 text-sm" />
+                    <input type="text" placeholder="20%" value={corridorForm.whtRate} onChange={e => setCorridorForm(f => ({ ...f, whtRate: e.target.value }))} className="input-field py-2 text-sm" />
                   </div>
                   <div>
                     <label className="label-sm">DTAA Rate (treaty)</label>
@@ -2435,8 +2463,12 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                   </div>
                 </div>
                 <div>
+                  <label className="label-sm">Treaty Highlight</label>
+                  <input type="text" placeholder="Art. 12 Royalty & FTS cap" value={corridorForm.highlight || ''} onChange={e => setCorridorForm(f => ({ ...f, highlight: e.target.value }))} className="input-field py-2 text-sm" />
+                </div>
+                <div>
                   <label className="label-sm">Notes</label>
-                  <input type="text" placeholder="Section 90 relief applicable" value={corridorForm.notes} onChange={e => setCorridorForm(f => ({ ...f, notes: e.target.value }))} className="input-field py-2 text-sm" />
+                  <input type="text" placeholder="TRC & Form 10F required" value={corridorForm.notes} onChange={e => setCorridorForm(f => ({ ...f, notes: e.target.value }))} className="input-field py-2 text-sm" />
                 </div>
                 <div>
                   <label className="label-sm">Status</label>

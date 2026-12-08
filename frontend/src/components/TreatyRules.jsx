@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BookOpen, Plus, Search, Edit2, Trash2, X, Save, Loader2 } from 'lucide-react';
-import { apiFetch, COUNTRIES, INCOME_TYPES } from '../utils';
+import { apiFetch, WORLD_COUNTRIES, getCountryInfo, INCOME_TYPES } from '../utils';
 
 const EMPTY_FORM = {
   from: 'IN', to: 'US', incomeType: 'Royalty',
-  article: 'Art. 12', domesticRate: 20, treatyRate: 10,
-  status: 'Active', legalNote: 'Standard DTAA rate with valid TRC.',
+  article: 'Art. 12(2)', domesticRate: 20, treatyRate: 15,
+  status: 'Active', legalNote: 'India-USA DTAA (15% general / 10% equipment with TRC).',
 };
 
 function TreatyModal({ treaty, onClose, onSave, loading }) {
@@ -25,7 +25,7 @@ function TreatyModal({ treaty, onClose, onSave, loading }) {
       <motion.div
         initial={{ scale: 0.9, opacity: 0, y: 20 }}
         animate={{ scale: 1, opacity: 1, y: 0 }}
-        exit={{ scale: 0.9, opacity: 0 }}
+        exit={{ scale: 0.9, opacity: 0, y: 20 }}
         transition={{ type: 'spring', stiffness: 300, damping: 25 }}
         className="glass rounded-3xl p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto"
         onClick={e => e.stopPropagation()}
@@ -37,15 +37,37 @@ function TreatyModal({ treaty, onClose, onSave, loading }) {
         <div className="grid grid-cols-2 gap-4">
           <div>
             <label className="label-sm">From Country</label>
-            <select value={form.from} onChange={h('from')} className="input-field"><option value="">Select</option>{COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}</select>
+            <select value={form.from} onChange={h('from')} className="input-field">
+              {WORLD_COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}
+            </select>
           </div>
           <div>
             <label className="label-sm">To Country</label>
-            <select value={form.to} onChange={h('to')} className="input-field">{COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}</select>
+            <select value={form.to} onChange={h('to')} className="input-field">
+              {WORLD_COUNTRIES.map(c => <option key={c.code} value={c.code}>{c.flag} {c.name}</option>)}
+            </select>
           </div>
           <div className="col-span-2">
             <label className="label-sm">Income Type</label>
-            <select value={form.incomeType} onChange={h('incomeType')} className="input-field">{INCOME_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select>
+            <input
+              type="text"
+              value={form.incomeType}
+              onChange={h('incomeType')}
+              placeholder="e.g. Royalty, FTS, Dividends, Interest, CapitalGains"
+              className="input-field"
+            />
+            <div className="flex flex-wrap gap-1.5 mt-1.5">
+              {INCOME_TYPES.map(t => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setForm(f => ({ ...f, incomeType: t.id }))}
+                  className="text-[10px] px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 font-semibold"
+                >
+                  {t.id}
+                </button>
+              ))}
+            </div>
           </div>
           <div>
             <label className="label-sm">Article No.</label>
@@ -59,14 +81,14 @@ function TreatyModal({ treaty, onClose, onSave, loading }) {
           </div>
           <div>
             <label className="label-sm">Domestic WHT %</label>
-            <input type="number" value={form.domesticRate} onChange={h('domesticRate')} className="input-field" min="0" max="100" />
+            <input type="number" step="0.1" value={form.domesticRate} onChange={h('domesticRate')} className="input-field" min="0" max="100" />
           </div>
           <div>
             <label className="label-sm">Treaty WHT %</label>
-            <input type="number" value={form.treatyRate} onChange={h('treatyRate')} className="input-field" min="0" max="100" />
+            <input type="number" step="0.1" value={form.treatyRate} onChange={h('treatyRate')} className="input-field" min="0" max="100" />
           </div>
           <div className="col-span-2">
-            <label className="label-sm">Legal Note</label>
+            <label className="label-sm">Treaty Reference / Legal Note</label>
             <textarea value={form.legalNote} onChange={h('legalNote')} className="input-field resize-none" rows={3} />
           </div>
         </div>
@@ -82,35 +104,38 @@ function TreatyModal({ treaty, onClose, onSave, loading }) {
   );
 }
 
-const FALLBACK_TREATIES = [
-  { _id: 'fb-1', from: 'IN', to: 'US', incomeType: 'Royalty', article: 'Art. 12', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'Standard IN-US DTAA rate with TRC.' },
-  { _id: 'fb-2', from: 'IN', to: 'US', incomeType: 'FTS', article: 'Art. 12', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'Fees for technical services capped at 10%.' },
-  { _id: 'fb-3', from: 'IN', to: 'US', incomeType: 'Dividends', article: 'Art. 10', domesticRate: 20, treatyRate: 15, status: 'Active', legalNote: '15% WHT for qualified corporate holdings.' },
-  { _id: 'fb-4', from: 'IN', to: 'US', incomeType: 'Interest', article: 'Art. 11', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'Standard cross-border interest rate.' },
-  { _id: 'fb-5', from: 'IN', to: 'US', incomeType: 'CapitalGains', article: 'Art. 13', domesticRate: 20, treatyRate: 0, status: 'Active', legalNote: 'Taxable exclusively in resident country.' },
-  { _id: 'fb-6', from: 'IN', to: 'SG', incomeType: 'Royalty', article: 'Art. 12', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'IN-SG DTAA beneficial royalty rate.' },
-  { _id: 'fb-7', from: 'IN', to: 'SG', incomeType: 'FTS', article: 'Art. 12', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'Technical services capped at 10%.' },
-  { _id: 'fb-8', from: 'IN', to: 'SG', incomeType: 'Dividends', article: 'Art. 10', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: '10% holding company dividend rate.' },
-  { _id: 'fb-9', from: 'IN', to: 'SG', incomeType: 'Interest', article: 'Art. 11', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'Debt financing interest rate.' },
-  { _id: 'fb-10', from: 'IN', to: 'SG', incomeType: 'CapitalGains', article: 'Art. 13', domesticRate: 20, treatyRate: 0, status: 'Active', legalNote: 'Source state exemption subject to GAAR.' },
-  { _id: 'fb-11', from: 'IN', to: 'UAE', incomeType: 'Royalty', article: 'Art. 12', domesticRate: 20, treatyRate: 0, status: 'Active', legalNote: 'Zero withholding under UAE-India treaty corridor.' },
-  { _id: 'fb-12', from: 'IN', to: 'UAE', incomeType: 'FTS', article: 'Art. 12', domesticRate: 20, treatyRate: 0, status: 'Active', legalNote: '0% WHT with valid UAE Tax Domicile Certificate.' },
-  { _id: 'fb-13', from: 'IN', to: 'UAE', incomeType: 'Dividends', article: 'Art. 10', domesticRate: 20, treatyRate: 0, status: 'Active', legalNote: '0% dividend repatriation under treaty.' },
-  { _id: 'fb-14', from: 'IN', to: 'UAE', incomeType: 'Interest', article: 'Art. 11', domesticRate: 20, treatyRate: 5, status: 'Active', legalNote: 'Reduced 5% withholding rate.' },
-  { _id: 'fb-15', from: 'IN', to: 'UAE', incomeType: 'CapitalGains', article: 'Art. 13', domesticRate: 20, treatyRate: 0, status: 'Active', legalNote: 'Capital gains exempt at source.' },
-  { _id: 'fb-16', from: 'IN', to: 'UK', incomeType: 'Royalty', article: 'Art. 13', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'IN-UK bilateral treaty rate.' },
-  { _id: 'fb-17', from: 'IN', to: 'UK', incomeType: 'FTS', article: 'Art. 13', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: '10% technical fees cap.' },
-  { _id: 'fb-18', from: 'IN', to: 'UK', incomeType: 'Dividends', article: 'Art. 10', domesticRate: 20, treatyRate: 15, status: 'Active', legalNote: '15% dividend WHT.' },
-  { _id: 'fb-19', from: 'IN', to: 'UK', incomeType: 'Interest', article: 'Art. 11', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: '10% bank and corporate interest rate.' },
-  { _id: 'fb-20', from: 'IN', to: 'UK', incomeType: 'CapitalGains', article: 'Art. 13', domesticRate: 20, treatyRate: 0, status: 'Active', legalNote: 'Resident taxation basis.' },
+// Authentic real-world bilateral DTAA treaties fallback
+const REAL_TREATY_FALLBACK = [
+  { _id: 'rt-1',  from: 'IN', to: 'US', incomeType: 'Royalty',      article: 'Art. 12(2)', domesticRate: 20, treatyRate: 15, status: 'Active', legalNote: 'India-USA DTAA (15% general / 10% equipment).' },
+  { _id: 'rt-2',  from: 'IN', to: 'US', incomeType: 'FTS',          article: 'Art. 12(4)', domesticRate: 20, treatyRate: 15, status: 'Active', legalNote: 'India-USA DTAA FIS Make-Available clause.' },
+  { _id: 'rt-3',  from: 'IN', to: 'US', incomeType: 'Dividends',    article: 'Art. 10(2)', domesticRate: 20, treatyRate: 15, status: 'Active', legalNote: 'India-USA DTAA (15% >=10% voting / 25% others).' },
+  { _id: 'rt-4',  from: 'US', to: 'IN', incomeType: 'Royalty',      article: 'Art. 12(2)', domesticRate: 30, treatyRate: 15, status: 'Active', legalNote: 'US FDAP 30% reduced under US-India DTAA.' },
+  { _id: 'rt-5',  from: 'IN', to: 'SG', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-Singapore DTAA.' },
+  { _id: 'rt-6',  from: 'IN', to: 'SG', incomeType: 'FTS',          article: 'Art. 12(4)', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-Singapore DTAA Make-Available clause.' },
+  { _id: 'rt-7',  from: 'IN', to: 'SG', incomeType: 'Dividends',    article: 'Art. 10(2)', domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: '10% >=25% shareholding; 15% others.' },
+  { _id: 'rt-8',  from: 'IN', to: 'AE', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-UAE DTAA 10% royalty cap.' },
+  { _id: 'rt-9',  from: 'IN', to: 'AE', incomeType: 'FTS',          article: 'Art. 7 / 14',domesticRate: 20, treatyRate:  0, status: 'Active', legalNote: 'No separate FTS clause in India-UAE DTAA -> 0% without PE.' },
+  { _id: 'rt-10', from: 'IN', to: 'AE', incomeType: 'Dividends',    article: 'Art. 10',    domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-UAE DTAA 10% dividend cap.' },
+  { _id: 'rt-11', from: 'IN', to: 'GB', incomeType: 'Royalty',      article: 'Art. 13(2)', domesticRate: 20, treatyRate: 15, status: 'Active', legalNote: 'India-UK DTAA (15% general / 10% equipment).' },
+  { _id: 'rt-12', from: 'IN', to: 'GB', incomeType: 'Dividends',    article: 'Art. 11',    domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-UK DTAA 10% standard dividend cap.' },
+  { _id: 'rt-13', from: 'IN', to: 'DE', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-Germany DTAA 10% cap.' },
+  { _id: 'rt-14', from: 'IN', to: 'NL', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-Netherlands DTAA 10% cap.' },
+  { _id: 'rt-15', from: 'IN', to: 'JP', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-Japan DTAA 10% cap.' },
+  { _id: 'rt-16', from: 'IN', to: 'FR', incomeType: 'Royalty',      article: 'Art. 13',    domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-France DTAA 10% cap.' },
+  { _id: 'rt-17', from: 'IN', to: 'AU', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 20, treatyRate: 15, status: 'Active', legalNote: 'India-Australia DTAA 15% cap.' },
+  { _id: 'rt-18', from: 'IN', to: 'IE', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 20, treatyRate: 10, status: 'Active', legalNote: 'India-Ireland DTAA 10% cap.' },
+  { _id: 'rt-19', from: 'US', to: 'GB', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 30, treatyRate:  0, status: 'Active', legalNote: 'US-UK Income Tax Treaty (0% Royalty).' },
+  { _id: 'rt-20', from: 'US', to: 'IE', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 30, treatyRate:  0, status: 'Active', legalNote: 'US-Ireland Income Tax Treaty (0% Royalty).' },
+  { _id: 'rt-21', from: 'US', to: 'DE', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 30, treatyRate:  0, status: 'Active', legalNote: 'US-Germany Tax Treaty (0% Royalty).' },
+  { _id: 'rt-22', from: 'GB', to: 'SG', incomeType: 'Royalty',      article: 'Art. 12',    domesticRate: 20, treatyRate:  8, status: 'Active', legalNote: 'UK-Singapore DTAA (8% Royalty).' },
 ];
 
 export default function TreatyRules({ showToast, setApiStatus }) {
-  const [treaties, setTreaties] = useState(FALLBACK_TREATIES);
+  const [treaties, setTreaties] = useState(REAL_TREATY_FALLBACK);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [search, setSearch] = useState('');
-  const [modal, setModal] = useState(null); // null | 'add' | treaty object (edit)
+  const [modal, setModal] = useState(null);
   const [deleting, setDeleting] = useState(null);
 
   async function fetchTreaties() {
@@ -121,11 +146,11 @@ export default function TreatyRules({ showToast, setApiStatus }) {
         setTreaties(data);
         setApiStatus('connected');
       } else {
-        setTreaties(FALLBACK_TREATIES);
+        setTreaties(REAL_TREATY_FALLBACK);
         setApiStatus('connected');
       }
     } catch {
-      setTreaties(FALLBACK_TREATIES);
+      setTreaties(REAL_TREATY_FALLBACK);
       setApiStatus('fallback');
     } finally {
       setLoading(false);
@@ -168,11 +193,17 @@ export default function TreatyRules({ showToast, setApiStatus }) {
 
   const filtered = treaties.filter(t => {
     const q = search.toLowerCase();
+    const fromInfo = getCountryInfo(t.from);
+    const toInfo = getCountryInfo(t.to);
     return (
+      !q ||
       t.from?.toLowerCase().includes(q) ||
       t.to?.toLowerCase().includes(q) ||
+      fromInfo.name.toLowerCase().includes(q) ||
+      toInfo.name.toLowerCase().includes(q) ||
       t.incomeType?.toLowerCase().includes(q) ||
-      t.article?.toLowerCase().includes(q)
+      t.article?.toLowerCase().includes(q) ||
+      t.legalNote?.toLowerCase().includes(q)
     );
   });
 
@@ -185,16 +216,16 @@ export default function TreatyRules({ showToast, setApiStatus }) {
               <span className="w-10 h-10 bg-gradient-to-br from-purple-400 to-pink-500 rounded-xl flex items-center justify-center shadow">
                 <BookOpen className="w-5 h-5 text-white" />
               </span>
-              Bilateral DTAA Treaty Registry
+              Global DTAA Treaty Registry
             </h2>
-            <p className="text-gray-500 mt-1">Active treaty withholding rates synced with MongoDB</p>
+            <p className="text-gray-500 mt-1">Real-world bilateral tax treaty rates, statutory WHT &amp; Articles ({filtered.length} treaties)</p>
           </div>
           <div className="flex gap-3">
             <div className="relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <input
-                className="input-field pl-9 w-56"
-                placeholder="Search treaties..."
+                className="input-field pl-9 w-56 sm:w-64"
+                placeholder="Search country, income type..."
                 value={search}
                 onChange={e => setSearch(e.target.value)}
               />
@@ -225,7 +256,7 @@ export default function TreatyRules({ showToast, setApiStatus }) {
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-gray-100 bg-white/40">
-                  {['Corridor', 'Income Type', 'Article', 'Domestic WHT', 'Treaty WHT', 'Savings', 'Status', 'Actions'].map(h => (
+                  {['Corridor', 'Income Type', 'Article', 'Domestic WHT', 'Treaty WHT', 'Savings', 'Treaty Reference', 'Status', 'Actions'].map(h => (
                     <th key={h} className="text-left text-xs font-semibold text-gray-500 uppercase tracking-wider px-4 py-3 whitespace-nowrap">{h}</th>
                   ))}
                 </tr>
@@ -233,25 +264,32 @@ export default function TreatyRules({ showToast, setApiStatus }) {
               <tbody className="divide-y divide-gray-50">
                 <AnimatePresence>
                   {filtered.map((t, i) => {
-                    const savings = t.domesticRate - t.treatyRate;
+                    const savings = Math.max(0, Number((t.domesticRate - t.treatyRate).toFixed(2)));
+                    const fromInfo = getCountryInfo(t.from);
+                    const toInfo = getCountryInfo(t.to);
                     return (
                       <motion.tr
-                        key={t._id}
+                        key={t._id || `${t.from}-${t.to}-${t.incomeType}-${i}`}
                         initial={{ opacity: 0, x: -10 }}
                         animate={{ opacity: 1, x: 0 }}
                         exit={{ opacity: 0, x: 10 }}
-                        transition={{ delay: i * 0.03 }}
+                        transition={{ delay: Math.min(i * 0.02, 0.3) }}
                         className="hover:bg-white/60 transition-colors group"
                       >
-                        <td className="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">{t.from} → {t.to}</td>
-                        <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{t.incomeType}</td>
-                        <td className="px-4 py-3 text-gray-500 font-mono text-xs">{t.article}</td>
+                        <td className="px-4 py-3 font-medium text-gray-900 whitespace-nowrap">
+                          {fromInfo.flag} {fromInfo.name} → {toInfo.flag} {toInfo.name}
+                        </td>
+                        <td className="px-4 py-3 text-gray-700 font-medium whitespace-nowrap">{t.incomeType}</td>
+                        <td className="px-4 py-3 text-gray-500 font-mono text-xs whitespace-nowrap">{t.article}</td>
                         <td className="px-4 py-3 text-red-500 font-semibold">{t.domesticRate}%</td>
-                        <td className="px-4 py-3 text-blue-500 font-semibold">{t.treatyRate}%</td>
+                        <td className="px-4 py-3 text-blue-600 font-semibold">{t.treatyRate}%</td>
                         <td className="px-4 py-3">
                           <span className={`font-bold ${savings > 0 ? 'text-emerald-600' : 'text-gray-500'}`}>
                             {savings > 0 ? `${savings}%` : '0%'}
                           </span>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-gray-500 max-w-[220px] truncate" title={t.legalNote}>
+                          {t.legalNote || '—'}
                         </td>
                         <td className="px-4 py-3">
                           <span className={`text-xs px-2.5 py-1 rounded-full font-semibold ${

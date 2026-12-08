@@ -1,3 +1,5 @@
+import { WORLD_COUNTRIES, normalizeCountryCode, getCountryInfo } from './data/worldCountries';
+
 // Shared API helper — used across all components
 const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5001";
 
@@ -11,7 +13,6 @@ export async function apiFetch(endpoint, options = {}) {
   const res = await fetch(`${API_BASE}${endpoint}`, { ...options, headers });
   if (!res.ok) {
     if (res.status === 401) {
-      // Clear expired / invalid token
       localStorage.removeItem('taxglobe_token');
       localStorage.removeItem('taxglobe_user');
     }
@@ -21,13 +22,8 @@ export async function apiFetch(endpoint, options = {}) {
   return res.json();
 }
 
-export const COUNTRIES = [
-  { code: 'IN', name: 'India', flag: '🇮🇳' },
-  { code: 'US', name: 'United States', flag: '🇺🇸' },
-  { code: 'SG', name: 'Singapore', flag: '🇸🇬' },
-  { code: 'UAE', name: 'UAE', flag: '🇦🇪' },
-  { code: 'UK', name: 'United Kingdom', flag: '🇬🇧' },
-];
+export const COUNTRIES = WORLD_COUNTRIES;
+export { WORLD_COUNTRIES, normalizeCountryCode, getCountryInfo };
 
 export const INCOME_TYPES = [
   { id: 'Royalty', label: 'Royalty (SaaS / IP)' },

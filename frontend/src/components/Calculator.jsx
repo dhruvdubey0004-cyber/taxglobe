@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { gsap } from 'gsap';
 import { Calculator, ArrowRight, TrendingDown, Info } from 'lucide-react';
-import { apiFetch, COUNTRIES, INCOME_TYPES, formatCurrency } from '../utils';
+import { apiFetch, WORLD_COUNTRIES, normalizeCountryCode, getCountryInfo, formatCurrency } from '../utils';
 
 const PRESETS = [
   { label: '₹10L', val: 1000000 },
@@ -11,13 +11,30 @@ const PRESETS = [
   { label: '₹5Cr', val: 50000000 },
 ];
 
+const QUICK_INCOME_HINTS = [
+  'Royalty (SaaS / IP)',
+  'Fees for Technical Services',
+  'Dividends',
+  'Interest',
+  'Capital Gains',
+];
+
 export default function DTAACalculator({ showToast, setApiStatus }) {
   const [form, setForm] = useState(() => {
     try {
       const saved = sessionStorage.getItem('taxglobe_calc_form');
-      return saved ? JSON.parse(saved) : { from: 'IN', to: 'US', income_type: 'Royalty', gross_income: 10000000 };
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        return {
+          ...parsed,
+          from: normalizeCountryCode(parsed.from || 'IN'),
+          to: normalizeCountryCode(parsed.to || 'US'),
+          income_type: parsed.income_type || 'Royalty (SaaS / IP)',
+        };
+      }
+      return { from: 'IN', to: 'US', income_type: 'Royalty (SaaS / IP)', gross_income: 10000000 };
     } catch {
-      return { from: 'IN', to: 'US', income_type: 'Royalty', gross_income: 10000000 };
+      return { from: 'IN', to: 'US', income_type: 'Royalty (SaaS / IP)', gross_income: 10000000 };
     }
   });
 
@@ -67,6 +84,10 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
 
   async function calculate(e) {
     e?.preventDefault();
+    if (!String(form.income_type || '').trim()) {
+      showToast?.('Please write an income type (e.g. Royalty, Consulting, Dividends)', 'error');
+      return;
+    }
     setLoading(true);
     try {
       const data = await apiFetch('/api/v1/tax/calculate', {
@@ -85,14 +106,18 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
     }
   }
 
-  // Auto-run on mount if no previous result
   useEffect(() => {
     if (!result) {
       calculate();
     }
   }, []);
 
-  const savingsPct = result ? ((result.savings / result.domestic_tax) * 100).toFixed(0) : 0;
+  const savingsPct = result && result.domestic_tax > 0
+    ? ((result.savings / result.domestic_tax) * 100).toFixed(0)
+    : 0;
+
+  const fromInfo = getCountryInfo(form.from);
+  const toInfo = getCountryInfo(form.to);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
@@ -107,7 +132,7 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
           </span>
           DTAA Tax Calculator
         </h2>
-        <p className="text-gray-500 mt-1">Calculate your withholding tax savings across bilateral tax treaties</p>
+        <p className="text-gray-500 mt-1">Calculate withholding tax savings across all world countries &amp; bilateral treaties</p>
       </motion.div>
 
       <div className="grid lg:grid-cols-5 gap-6">
@@ -119,34 +144,63 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
           className="lg:col-span-2 glass rounded-3xl p-6"
         >
           <form onSubmit={calculate} className="space-y-5">
-            {/* From */}
+            {/* From Country (All World Countries Alphabetical) */}
             <div>
-              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">From Country</label>
+              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">
+                From Country (Payer / Source)
+              </label>
               <select value={form.from} onChange={h('from')} className="input-field">
-                {COUNTRIES.map(c => (
+                {WORLD_COUNTRIES.map(c => (
                   <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
                 ))}
               </select>
             </div>
 
-            {/* To */}
+            {/* To Country (All World Countries Alphabetical) */}
             <div>
-              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">To Country</label>
+              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">
+                To Country (Beneficiary / Residence)
+              </label>
               <select value={form.to} onChange={h('to')} className="input-field">
-                {COUNTRIES.filter(c => c.code !== form.from).map(c => (
+                {WORLD_COUNTRIES.filter(c => c.code !== form.from).map(c => (
                   <option key={c.code} value={c.code}>{c.flag} {c.name}</option>
                 ))}
               </select>
             </div>
 
-            {/* Income Type */}
+            {/* Income Type (Free Text Input) */}
             <div>
-              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">Income Type</label>
-              <select value={form.income_type} onChange={h('income_type')} className="input-field">
-                {INCOME_TYPES.map(t => (
-                  <option key={t.id} value={t.id}>{t.label}</option>
+              <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide mb-1.5">
+                Income Type (Type freely)
+              </label>
+              <input
+                type="text"
+                value={form.income_type}
+                onChange={h('income_type')}
+                placeholder="e.g. Royalty, SaaS, Technical Consulting, Dividends..."
+                className="input-field"
+                required
+              />
+              <div className="flex flex-wrap gap-1.5 mt-2">
+                {QUICK_INCOME_HINTS.map(hint => (
+                  <button
+                    key={hint}
+                    type="button"
+                    onClick={() => {
+                      const next = { ...form, income_type: hint };
+                      setForm(next);
+                      sessionStorage.setItem('taxglobe_calc_form', JSON.stringify(next));
+                    }}
+                    className={`text-[11px] px-2.5 py-1 rounded-lg font-medium transition-all border ${
+                      form.income_type === hint
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                        : 'bg-white/70 text-gray-500 border-gray-200 hover:bg-emerald-50/60'
+                    }`}
+                  >
+                    {hint}
+                  </button>
                 ))}
-              </select>
+              </div>
             </div>
 
             {/* Amount */}
@@ -157,7 +211,7 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
                 value={form.gross_income}
                 onChange={h('gross_income')}
                 className="input-field"
-                min="0"
+                min="1"
                 required
               />
               <div className="flex gap-2 mt-2 flex-wrap">
@@ -167,7 +221,7 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
                     type="button"
                     onClick={() => setForm(f => ({ ...f, gross_income: p.val }))}
                     className={`text-xs px-3 py-1.5 rounded-lg font-medium transition-all ${
-                      form.gross_income === p.val
+                      Number(form.gross_income) === p.val
                         ? 'bg-emerald-500 text-white shadow-sm'
                         : 'bg-white/80 text-gray-600 hover:bg-emerald-50 border border-gray-200'
                     }`}
@@ -207,8 +261,13 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
                 <div className="glass rounded-3xl p-6 sm:p-8 relative overflow-hidden">
                   <div className="absolute inset-0 bg-gradient-to-br from-emerald-50/80 to-teal-50/50 rounded-3xl" />
                   <div className="relative">
-                    <div className="flex items-center gap-2 text-emerald-600 text-sm font-semibold mb-3">
-                      <TrendingDown className="w-4 h-4" /> Total Tax Savings
+                    <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
+                      <div className="flex items-center gap-2 text-emerald-600 text-sm font-semibold">
+                        <TrendingDown className="w-4 h-4" /> Total Tax Savings
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold bg-white/80 px-3 py-1 rounded-full text-gray-700 border border-emerald-100">
+                        {fromInfo.flag} {fromInfo.name} <ArrowRight className="w-3 h-3 text-emerald-600" /> {toInfo.flag} {toInfo.name}
+                      </span>
                     </div>
                     <div ref={savingsRef} className="text-4xl sm:text-5xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-emerald-500 to-teal-500 mb-2">
                       {formatCurrency(result.savings)}
@@ -244,11 +303,11 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
                 <div className="glass-sm rounded-2xl p-4 flex items-start gap-3">
                   <Info className="w-4 h-4 text-emerald-500 mt-0.5 shrink-0" />
                   <div className="text-xs text-gray-600 leading-relaxed">
-                    Under {form.from}–{form.to} DTAA, {form.income_type} income is taxed at <strong>{result.wht_rate}%</strong> WHT
-                    instead of the domestic rate of <strong>{result.domestic_rate}%</strong>. Ensure a valid Tax Residency Certificate (TRC) is on file for compliance.
+                    Under <strong>{fromInfo.name} → {toInfo.name}</strong> rules, <strong>{result.income_type || form.income_type}</strong> income{result.matched_category ? ` (classified as ${result.matched_category})` : ''} is taxed at <strong>{result.wht_rate}%</strong> WHT
+                    instead of the statutory domestic rate of <strong>{result.domestic_rate}%</strong>. Ensure a valid Tax Residency Certificate (TRC) is on file for compliance.
                     {result.isFallback && (
                       <span className="block mt-1 text-amber-600 font-semibold">
-                        ⚠️ No specific treaty found — using fallback rates from admin Calculator Rules (WHT: {calcRules.defaultWhtRate}%, DTAA: {calcRules.dtaaRate}%).
+                        ℹ️ Bilateral statutory benchmark applied (custom admin rules: WHT {calcRules.defaultWhtRate}%, DTAA {calcRules.dtaaRate}%).
                       </span>
                     )}
                     <span className="block mt-1 text-gray-500">
@@ -269,7 +328,7 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
                 </div>
                 <h3 className="text-gray-700 font-semibold mb-2">Ready to Calculate</h3>
                 <p className="text-gray-400 text-sm max-w-xs">
-                  Select countries and income type, then click Calculate Savings to see your DTAA benefit.
+                  Select any world countries, type your income type, and click Calculate Savings.
                 </p>
               </motion.div>
             )}

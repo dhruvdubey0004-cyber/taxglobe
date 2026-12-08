@@ -1,28 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Map, ArrowRight, Loader2, RefreshCw } from 'lucide-react';
-import { apiFetch } from '../utils';
+import { Map, ArrowRight, Loader2, RefreshCw, Search } from 'lucide-react';
+import { apiFetch, getCountryInfo } from '../utils';
 
-// Country flag lookup
-const FLAG_MAP = {
-  'India': '🇮🇳', 'IN': '🇮🇳',
-  'USA': '🇺🇸', 'US': '🇺🇸', 'United States': '🇺🇸',
-  'UK': '🇬🇧', 'GB': '🇬🇧', 'United Kingdom': '🇬🇧',
-  'UAE': '🇦🇪', 'AE': '🇦🇪',
-  'Singapore': '🇸🇬', 'SG': '🇸🇬',
-  'Australia': '🇦🇺', 'AU': '🇦🇺',
-  'EU': '🇪🇺', 'Germany': '🇩🇪', 'DE': '🇩🇪',
-  'Canada': '🇨🇦', 'CA': '🇨🇦',
-  'Japan': '🇯🇵', 'JP': '🇯🇵',
-  'Netherlands': '🇳🇱', 'NL': '🇳🇱',
-};
-
-function getFlag(country) {
-  if (!country) return '🌐';
-  return FLAG_MAP[country] || FLAG_MAP[country.trim()] || '🌐';
-}
-
-// Deterministic color palette for corridors by index
 const CARD_COLORS = [
   { gradient: 'from-blue-400 to-indigo-500', bg: 'from-blue-50 to-indigo-50' },
   { gradient: 'from-emerald-400 to-teal-500', bg: 'from-emerald-50 to-teal-50' },
@@ -32,46 +12,90 @@ const CARD_COLORS = [
   { gradient: 'from-rose-400 to-red-500', bg: 'from-rose-50 to-red-50' },
 ];
 
-// Static fallback data (shown if API fails)
-const STATIC_CORRIDORS = [
+const REAL_CORRIDORS_FALLBACK = [
   {
-    fromCountry: 'India', toCountry: 'USA',
-    whtRate: '30%', dtaaRate: '15%',
-    highlight: 'Royalty & FTS at 10% WHT',
-    tags: ['Royalty', 'Dividends', 'Interest', 'FTS', 'Capital Gains'],
-    treaties: 5, avgSavings: '10–20%',
+    fromCountry: 'India', toCountry: 'United States',
+    fromCode: 'IN', toCode: 'US',
+    whtRate: '20%', dtaaRate: '15%',
+    highlight: 'Art. 12 FIS & Royalty at 15% (10% equipment); US FDAP reduced 30% → 15%',
+    notes: 'Requires valid TRC, Form 10F, and Form W-8BEN-E for US payers.',
+    tags: ['Royalty', 'FIS / FTS', 'Dividends', 'Interest', 'Capital Gains'],
+    treaties: 8, avgSavings: '5–15%',
   },
   {
     fromCountry: 'India', toCountry: 'Singapore',
-    whtRate: '15%', dtaaRate: '10%',
-    highlight: 'Capital Gains exempt, 10% Royalty',
+    fromCode: 'IN', toCode: 'SG',
+    whtRate: '20%', dtaaRate: '10%',
+    highlight: '10% Royalty & FTS; 0% Singapore Dividend WHT & Capital Gains hub',
+    notes: 'LOB clause requires genuine commercial substance in Singapore.',
     tags: ['Royalty', 'FTS', 'Dividends', 'Interest', 'Capital Gains'],
+    treaties: 5, avgSavings: '10%',
+  },
+  {
+    fromCountry: 'India', toCountry: 'United Arab Emirates',
+    fromCode: 'IN', toCode: 'AE',
+    whtRate: '20%', dtaaRate: '10%',
+    highlight: '10% Royalty/Dividends; 0% FTS without PE (Art. 7) & 0% UAE local WHT',
+    notes: 'Requires UAE Tax Residency Certificate (FTA) for treaty relief.',
+    tags: ['Royalty', 'FTS (0%)', 'Dividends', 'Interest', 'Advisory'],
     treaties: 5, avgSavings: '10–20%',
   },
   {
-    fromCountry: 'India', toCountry: 'UAE',
-    whtRate: '20%', dtaaRate: '0%',
-    highlight: '0% WHT on Royalties & Dividends',
-    tags: ['Royalty', 'FTS', 'Dividends', 'Interest', 'Capital Gains'],
-    treaties: 5, avgSavings: '0–20%',
+    fromCountry: 'India', toCountry: 'United Kingdom',
+    fromCode: 'IN', toCode: 'GB',
+    whtRate: '20%', dtaaRate: '10–15%',
+    highlight: '10% Dividends (Art. 11) & 15% Royalty/FTS (Art. 13); 0% UK Dividend WHT',
+    notes: 'Make-available test applies on technical & consulting services.',
+    tags: ['Royalty', 'FTS', 'Dividends', 'Interest'],
+    treaties: 4, avgSavings: '5–10%',
   },
   {
-    fromCountry: 'India', toCountry: 'UK',
-    whtRate: '20%', dtaaRate: '15%',
-    highlight: 'Capital Gains exempt, 15% Dividends',
-    tags: ['Royalty', 'FTS', 'Dividends', 'Interest', 'Capital Gains'],
-    treaties: 5, avgSavings: '10–20%',
+    fromCountry: 'India', toCountry: 'Netherlands',
+    fromCode: 'IN', toCode: 'NL',
+    whtRate: '20%', dtaaRate: '10%',
+    highlight: 'Uniform 10% cap across Royalty, FTS, Dividends & Interest; 0% NL Royalty WHT',
+    notes: 'Popular EU holding & IP licensing corridor.',
+    tags: ['Royalty', 'FTS', 'Dividends', 'Interest'],
+    treaties: 4, avgSavings: '10%',
+  },
+  {
+    fromCountry: 'India', toCountry: 'Germany',
+    fromCode: 'IN', toCode: 'DE',
+    whtRate: '20%', dtaaRate: '10%',
+    highlight: '10% WHT on Royalty, FTS, Dividends & Interest; 0% German WHT on B2B services',
+    notes: 'Eliminates Germany 26.375% dividend & 15.825% royalty WHT.',
+    tags: ['Royalty', 'FTS', 'Dividends', 'Interest'],
+    treaties: 4, avgSavings: '10%',
+  },
+  {
+    fromCountry: 'United States', toCountry: 'United Kingdom',
+    fromCode: 'US', toCode: 'GB',
+    whtRate: '30%', dtaaRate: '0%',
+    highlight: '0% WHT on Royalties & Interest; 0–15% on Dividends under US-UK Treaty',
+    notes: 'Subject to Limitation on Benefits (LOB) Art. 23 qualification.',
+    tags: ['Royalty (0%)', 'Dividends', 'Interest (0%)', 'SaaS'],
+    treaties: 2, avgSavings: '15–30%',
+  },
+  {
+    fromCountry: 'United States', toCountry: 'Ireland',
+    fromCode: 'US', toCode: 'IE',
+    whtRate: '30%', dtaaRate: '0%',
+    highlight: '0% WHT on IP/SaaS Royalties & 5% Dividends (12.5% Irish CIT)',
+    notes: 'Primary transatlantic SaaS & IP headquarters corridor.',
+    tags: ['Royalty (0%)', 'Dividends (5%)', 'Interest (0%)', 'IP Licensing'],
+    treaties: 2, avgSavings: '25–30%',
   },
 ];
 
 export default function CorridorMaps() {
-  const [corridors, setCorridors] = useState(STATIC_CORRIDORS);
+  const [corridors, setCorridors] = useState(REAL_CORRIDORS_FALLBACK);
   const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState('');
 
   async function fetchCorridors() {
     setLoading(true);
     try {
-      const res = await apiFetch('/api/admin/corridors');
+      const res = await apiFetch('/api/corridors');
       if (res?.success && Array.isArray(res.data) && res.data.length > 0) {
         setCorridors(res.data);
       }
@@ -86,9 +110,21 @@ export default function CorridorMaps() {
     fetchCorridors();
   }, []);
 
+  const filtered = corridors.filter(c => {
+    if (!search.trim()) return true;
+    const q = search.toLowerCase();
+    return (
+      c.fromCountry?.toLowerCase().includes(q) ||
+      c.toCountry?.toLowerCase().includes(q) ||
+      c.highlight?.toLowerCase().includes(q) ||
+      c.notes?.toLowerCase().includes(q) ||
+      (Array.isArray(c.tags) && c.tags.some(t => t.toLowerCase().includes(q)))
+    );
+  });
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex items-center justify-between">
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="text-2xl sm:text-3xl font-bold text-gray-900 flex items-center gap-3">
             <span className="w-10 h-10 bg-gradient-to-br from-amber-400 to-orange-500 rounded-xl flex items-center justify-center shadow">
@@ -96,39 +132,55 @@ export default function CorridorMaps() {
             </span>
             Tax Corridor Maps
           </h2>
-          <p className="text-gray-500 mt-1">Explore tax-efficient corridors for cross-border structuring</p>
+          <p className="text-gray-500 mt-1">Explore real bilateral DTAA corridors synced with TaxGlobe treaty data</p>
         </div>
-        <button
-          onClick={fetchCorridors}
-          disabled={loading}
-          className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl hover:bg-emerald-100 transition-colors"
-        >
-          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh
-        </button>
+        <div className="flex items-center gap-2.5">
+          <div className="relative">
+            <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              placeholder="Filter country or income..."
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="input-field pl-9 py-1.5 text-xs w-48 sm:w-60"
+            />
+          </div>
+          <button
+            onClick={fetchCorridors}
+            disabled={loading}
+            className="flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-2 rounded-xl hover:bg-emerald-100 transition-colors whitespace-nowrap"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
       </motion.div>
 
       {loading ? (
         <div className="flex items-center justify-center py-20 gap-3 text-gray-400">
           <Loader2 className="w-6 h-6 animate-spin text-emerald-500" />
-          <span className="text-sm font-medium">Loading corridors...</span>
+          <span className="text-sm font-medium">Loading global corridors...</span>
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="glass rounded-3xl p-12 text-center text-sm text-gray-500">
+          No tax corridors match &ldquo;{search}&rdquo;.
         </div>
       ) : (
         <div className="grid sm:grid-cols-2 gap-6">
-          {corridors.map((c, i) => {
+          {filtered.map((c, i) => {
             const style = CARD_COLORS[i % CARD_COLORS.length];
-            const fromFlag = getFlag(c.fromCountry);
-            const toFlag = getFlag(c.toCountry);
-            const fromLabel = `${c.fromCountry} ${fromFlag}`;
-            const toLabel = `${c.toCountry} ${toFlag}`;
+            const fromInfo = getCountryInfo(c.fromCode || c.fromCountry);
+            const toInfo = getCountryInfo(c.toCode || c.toCountry);
+            const fromLabel = `${c.fromCountry} ${fromInfo.flag}`;
+            const toLabel = `${c.toCountry} ${toInfo.flag}`;
             const whtNum = parseFloat(c.whtRate) || 0;
             const dtaaNum = parseFloat(c.dtaaRate) || 0;
-            const saving = Math.max(0, whtNum - dtaaNum);
+            const saving = Math.max(0, Number((whtNum - dtaaNum).toFixed(1)));
             const tags = Array.isArray(c.tags) && c.tags.length > 0
               ? c.tags
               : ['Royalty', 'FTS', 'Dividends', 'Interest', 'Capital Gains'];
             const highlight = c.highlight ||
-              `WHT: ${c.whtRate || 'N/A'} → DTAA: ${c.dtaaRate || 'N/A'}${saving > 0 ? ` (Save ${saving}%)` : ''}`;
+              `Statutory WHT: ${c.whtRate || 'N/A'} → Treaty DTAA: ${c.dtaaRate || 'N/A'}${saving > 0 ? ` (Save ${saving}%)` : ''}`;
             const avgSavings = c.avgSavings || (saving > 0 ? `${saving}%` : `${dtaaNum}%`);
 
             return (
@@ -136,33 +188,33 @@ export default function CorridorMaps() {
                 key={c._id || i}
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: i * 0.08 }}
+                transition={{ delay: Math.min(i * 0.06, 0.3) }}
                 className="glass rounded-3xl p-6 relative overflow-hidden glass-hover"
               >
                 <div className={`absolute top-0 right-0 w-40 h-40 bg-gradient-to-bl ${style.bg} rounded-full -translate-y-1/2 translate-x-1/2 opacity-60 pointer-events-none`} />
                 <div className="relative">
                   {/* Corridor header */}
-                  <div className="flex items-center gap-3 mb-4">
+                  <div className="flex items-center justify-between gap-2 flex-wrap mb-4">
                     <div className={`bg-gradient-to-r ${style.gradient} text-white text-sm font-bold px-4 py-2 rounded-xl flex items-center gap-2 shadow-md`}>
                       {fromLabel} <ArrowRight className="w-3.5 h-3.5" /> {toLabel}
                     </div>
                     <div className="glass-sm px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-600">
-                      {c.treaties || '5'} Treaties
+                      {c.treaties || 4} Treaty Rules
                     </div>
                   </div>
 
                   {/* Rate badges */}
-                  <div className="flex items-center gap-2 mb-3">
+                  <div className="flex items-center gap-2 flex-wrap mb-3">
                     <span className="text-xs font-bold bg-red-50 text-red-600 border border-red-100 px-2 py-0.5 rounded-lg">
-                      WHT: {c.whtRate || '—'}
+                      Statutory WHT: {c.whtRate || '—'}
                     </span>
                     <span className="text-gray-400 text-xs">→</span>
                     <span className="text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-100 px-2 py-0.5 rounded-lg">
-                      DTAA: {c.dtaaRate || '—'}
+                      DTAA Rate: {c.dtaaRate || '—'}
                     </span>
                     {saving > 0 && (
                       <span className="text-xs font-black text-teal-700 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-lg">
-                        💰 Save {saving}%
+                        💰 Save up to {saving}%
                       </span>
                     )}
                   </div>
@@ -198,10 +250,10 @@ export default function CorridorMaps() {
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.5 }}
+        transition={{ delay: 0.4 }}
         className="mt-6 glass-sm rounded-2xl p-4 text-center text-sm text-gray-500"
       >
-        All corridors are based on official DTAA agreements. Always verify with a qualified tax professional for specific transactions.
+        All corridors are based on official bilateral DTAA agreements. Always verify applicability with a qualified tax professional for specific transactions.
       </motion.div>
     </div>
   );
