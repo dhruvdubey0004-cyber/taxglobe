@@ -74,9 +74,8 @@ app.use(express.json({ limit: '100kb' }));
 app.use(sanitizeInput);
 app.use('/api', apiRateLimiter);
 
-// Mongoose prepared/sanitized filters & immediate fail when DB disconnected
+// Mongoose fail-fast when DB disconnected (NoSQL operator injection is blocked globally via sanitizeInput + Zod schemas)
 mongoose.set('bufferCommands', false);
-mongoose.set('sanitizeFilter', true);
 
 let cached = global.mongoose;
 if (!cached) {
