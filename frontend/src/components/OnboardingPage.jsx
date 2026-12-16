@@ -562,7 +562,7 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
           <div className="relative rounded-2xl overflow-hidden border border-emerald-200/80 shadow-2xl bg-[#0F243E] aspect-video">
             <video
               ref={videoPlayerRef}
-              src="/videos/taxglobe-walkthrough.mp4#t=0.2"
+              src="https://res.cloudinary.com/ktoyosmm/video/upload/v1797422360/WhatsApp_Video_2026-12-15_at_7.30.40_PM.mp4#t=0.2"
               controls
               playsInline
               preload="metadata"
