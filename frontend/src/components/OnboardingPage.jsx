@@ -5,7 +5,7 @@ import {
   Laptop, Briefcase, Globe, TrendingUp, ShieldCheck, CheckCircle2,
   Mail, Phone, KeyRound, Loader2, RefreshCw, Award, Shield,
   Zap, HelpCircle, FileCheck, ArrowDown, Users, AlertCircle,
-  FileText, ExternalLink, ChevronRight, Lock, Upload
+  FileText, ExternalLink, ChevronRight, Lock, Upload, Play, Video
 } from 'lucide-react';
 import {
   apiFetch,
@@ -75,6 +75,15 @@ const ANNUAL_VOLUMES = [
   { id: '$100k+', label: '$100k+', desc: 'High-volume / HoldCo ready' },
 ];
 
+const WALKTHROUGH_CHAPTERS = [
+  { time: 0, label: '0:00 Overview' },
+  { time: 24, label: '0:24 DTAA Calculator' },
+  { time: 38, label: '0:38 HoldCo Simulator' },
+  { time: 56, label: '0:56 Treaties & Corridors' },
+  { time: 71, label: '1:11 Services & Pricing' },
+  { time: 86, label: '1:26 Admin Controls' },
+];
+
 function computeLocalCorridors(residenceCountry, clientCountries, flowDirection) {
   const res = (residenceCountry || 'India').trim() || 'India';
   const clients = Array.isArray(clientCountries) && clientCountries.length > 0 ? clientCountries : ['USA'];
@@ -99,6 +108,9 @@ function computeLocalCorridors(residenceCountry, clientCountries, flowDirection)
 
 export default function OnboardingPage({ onNavigateTab, showToast, user }) {
   const formRef = useRef(null);
+  const videoSectionRef = useRef(null);
+  const videoPlayerRef = useRef(null);
+  const [hasStartedVideo, setHasStartedVideo] = useState(false);
 
   const [step, setStep] = useState(1);
   const [form, setForm] = useState(() => {
@@ -228,6 +240,20 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
     if (formRef.current) {
       formRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+  };
+
+  const scrollToVideo = () => {
+    if (videoSectionRef.current) {
+      videoSectionRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
+  const handlePlayVideoAt = (seconds = 0) => {
+    const vid = videoPlayerRef.current;
+    if (!vid) return;
+    vid.currentTime = seconds;
+    setHasStartedVideo(true);
+    vid.play().catch(() => {});
   };
 
   // Send OTP
@@ -441,7 +467,7 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.3 }}
-              className="flex flex-col sm:flex-row items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto px-2"
+              className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto px-2"
             >
               <button
                 onClick={scrollToSetup}
@@ -455,6 +481,13 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                 className="btn-secondary text-xs sm:text-base px-5 sm:px-6 py-3 sm:py-3.5 flex items-center justify-center gap-2 w-full sm:w-auto"
               >
                 <TrendingUp className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-600" /> Open DTAA Calculator
+              </button>
+              <button
+                type="button"
+                onClick={scrollToVideo}
+                className="btn-secondary text-xs sm:text-base px-5 sm:px-6 py-3 sm:py-3.5 flex items-center justify-center gap-2 w-full sm:w-auto border-emerald-200 hover:border-emerald-400"
+              >
+                <Play className="w-4 h-4 text-emerald-600 fill-emerald-600" /> Watch Walkthrough
               </button>
             </motion.div>
           </div>
@@ -496,6 +529,82 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
               <div className="text-xs sm:text-sm font-bold text-gray-800">TRC & Form 10F</div>
               <p className="text-[10px] sm:text-[11px] text-gray-500 mt-0.5 sm:mt-1 hidden xs:block">100% compliant documentation</p>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ========================================================================= */}
+      {/* 1.5 PLATFORM WALKTHROUGH VIDEO SHOWCASE                                   */}
+      {/* ========================================================================= */}
+      <section ref={videoSectionRef} className="max-w-6xl mx-auto px-3 sm:px-6">
+        <div className="glass rounded-2xl sm:rounded-3xl p-4 sm:p-8 border border-white/80 shadow-xl space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <span className="inline-flex items-center gap-1.5 text-[10px] sm:text-xs font-bold uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+                <Video className="w-3.5 h-3.5 text-emerald-600" /> Platform Walkthrough · 2:00
+              </span>
+              <h2 className="text-xl sm:text-3xl font-extrabold text-gray-900 mt-2">
+                See TaxGlobe in Action
+              </h2>
+              <p className="text-xs sm:text-sm text-gray-500 mt-1">
+                Explore the DTAA Calculator, HoldCo Simulator, Bilateral Treaty Registry, and Admin Dashboard in a concise narrated tour.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={scrollToSetup}
+              className="btn-secondary text-xs py-2 px-4 self-start sm:self-auto flex items-center gap-1.5 shrink-0"
+            >
+              Skip to Onboarding <ArrowDown className="w-3.5 h-3.5 text-emerald-600" />
+            </button>
+          </div>
+
+          <div className="relative rounded-2xl overflow-hidden border border-emerald-200/80 shadow-2xl bg-[#0F243E] aspect-video">
+            <video
+              ref={videoPlayerRef}
+              src="/videos/taxglobe-walkthrough.mp4#t=0.2"
+              controls
+              playsInline
+              preload="metadata"
+              onPlay={() => setHasStartedVideo(true)}
+              className="w-full h-full object-contain"
+            >
+              Your browser does not support HTML5 video playback.
+            </video>
+
+            {!hasStartedVideo && (
+              <div
+                onClick={() => handlePlayVideoAt(0)}
+                className="absolute inset-0 bg-gradient-to-t from-gray-950/60 via-gray-900/15 to-transparent flex items-center justify-center cursor-pointer group"
+                role="button"
+                tabIndex={0}
+                aria-label="Play TaxGlobe Platform Walkthrough"
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handlePlayVideoAt(0);
+                  }
+                }}
+              >
+                
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-400 mr-1">
+              Jump to:
+            </span>
+            {WALKTHROUGH_CHAPTERS.map(ch => (
+              <button
+                key={ch.label}
+                type="button"
+                onClick={() => handlePlayVideoAt(ch.time)}
+                className="px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-semibold bg-white/80 hover:bg-emerald-50 text-gray-700 hover:text-emerald-800 border border-gray-200 hover:border-emerald-300 transition-colors"
+              >
+                {ch.label}
+              </button>
+            ))}
           </div>
         </div>
       </section>
