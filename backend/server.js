@@ -56,6 +56,8 @@ const allowedOrigins = new Set([
   'http://localhost:5173',
   'http://127.0.0.1:5173',
   'https://taxglobe-oowe.vercel.app',
+  'https://taxglobeindia.cv',
+  'https://www.taxglobeindia.cv',
   ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL.trim()] : []),
   ...envOrigins,
 ]);

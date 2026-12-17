@@ -88,7 +88,7 @@ export default function OnboardingModal({ isOpen, onClose, onComplete, showToast
       if (res.success) {
         setOtpSent(true);
         setOtpCooldown(60); // 60 seconds cooldown for resend
-        showToast('OTP sent to your email! Please check your inbox.', 'success');
+        showToast(res.message || 'OTP sent to your email! Please check your inbox.', 'success');
       }
     } catch (err) {
       setOtpError(err.message || 'Failed to send OTP');
@@ -285,6 +285,9 @@ export default function OnboardingModal({ isOpen, onClose, onComplete, showToast
                         </button>
                       )}
                     </div>
+                    {otpError && !otpSent && (
+                      <p className="text-xs text-red-600 font-medium mt-1.5">{otpError}</p>
+                    )}
                   </div>
 
                   {/* OTP Input — shows after OTP is sent, hides after verified */}

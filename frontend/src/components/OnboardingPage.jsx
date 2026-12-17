@@ -272,7 +272,7 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
       if (res.success) {
         setOtpSent(true);
         setOtpCooldown(60);
-        showToast?.('OTP sent to your email! Please check your inbox.', 'success');
+        showToast?.(res.message || 'OTP sent to your email! Please check your inbox.', 'success');
       }
     } catch (err) {
       setOtpError(err.message || 'Failed to send OTP');
@@ -973,6 +973,9 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                             </button>
                           )}
                         </div>
+                        {otpError && !otpSent && (
+                          <p className="text-xs text-red-600 font-medium mt-1.5">{otpError}</p>
+                        )}
                       </div>
 
                       {/* OTP Input — only shows after OTP sent */}

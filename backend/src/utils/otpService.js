@@ -2,12 +2,50 @@ const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const OTP = require('../models/otp');
 
+class OtpDeliveryError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'OtpDeliveryError';
+    this.status = 503;
+  }
+}
+
 function generateOTP() {
   return crypto.randomInt(100000, 999999).toString();
 }
 
+function buildSmtpTransporter() {
+  const email = (process.env.SMTP_EMAIL || '').trim();
+  const pass = (process.env.SMTP_PASSWORD || '').replace(/\s+/g, '').trim();
+  const host = (process.env.SMTP_HOST || '').trim();
+  const port = Number((process.env.SMTP_PORT || '').trim());
+
+  if (!email || !pass) return { transporter: null, fromEmail: '' };
+
+  const nodemailer = require('nodemailer');
+  const transportOpts = (host && port) ? {
+    host,
+    port,
+    secure: port === 465,
+    auth: { user: email, pass },
+  } : {
+    service: 'gmail',
+    auth: { user: email, pass },
+  };
+
+  return { transporter: nodemailer.createTransport(transportOpts), fromEmail: email };
+}
+
 async function issueEmailOtp(email, purpose = 'general') {
   const cleanEmail = email.toLowerCase().trim();
+  const { transporter, fromEmail } = buildSmtpTransporter();
+
+  if (!transporter) {
+    throw new OtpDeliveryError(
+      'SMTP credentials (SMTP_EMAIL / SMTP_PASSWORD) are not configured on the server.'
+    );
+  }
+
   const otp = generateOTP();
   const otpHash = await bcrypt.hash(otp, 10);
 
@@ -22,31 +60,10 @@ async function issueEmailOtp(email, purpose = 'general') {
     used: false,
   }).save();
 
-  const smtpConfigured = Boolean(process.env.SMTP_EMAIL && process.env.SMTP_PASSWORD);
-
-  if (smtpConfigured) {
-    const nodemailer = require('nodemailer');
-    const transportOpts = (process.env.SMTP_HOST && process.env.SMTP_PORT) ? {
-      host: process.env.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT),
-      secure: Number(process.env.SMTP_PORT) === 465,
-      auth: {
-        user: process.env.SMTP_EMAIL,
-        pass: process.env.SMTP_PASSWORD,
-      },
-    } : {
-      service: 'gmail',
-      auth: {
-        user: process.env.SMTP_EMAIL,
-        pass: process.env.SMTP_PASSWORD,
-      },
-    };
-
-    const transporter = nodemailer.createTransport(transportOpts);
-    const title = purpose === '2fa' ? 'TaxGlobe 2FA Security Verification' : 'TaxGlobe Email Verification';
-
+  const title = purpose === '2fa' ? 'TaxGlobe 2FA Security Verification' : 'TaxGlobe Email Verification';
+  try {
     await transporter.sendMail({
-      from: `"TaxGlobe Security" <${process.env.SMTP_EMAIL}>`,
+      from: `"TaxGlobe Security" <${fromEmail}>`,
       to: cleanEmail,
       subject: purpose === '2fa' ? 'Your TaxGlobe 2FA Login Code' : 'Your TaxGlobe Verification OTP',
       html: `
@@ -60,16 +77,17 @@ async function issueEmailOtp(email, purpose = 'general') {
         </div>
       `,
     });
-
     return { delivered: true };
+  } catch (mailErr) {
+    await OTP.deleteMany({ email: cleanEmail, purpose }).catch(() => {});
+    console.error('⚠️ SMTP OTP send failed:', mailErr.code || mailErr.responseCode, mailErr.message);
+    const isAuthErr = mailErr.code === 'EAUTH' || mailErr.responseCode === 535;
+    throw new OtpDeliveryError(
+      isAuthErr
+        ? 'Email delivery failed: Gmail rejected SMTP credentials (535). Generate a new 16-char Google App Password for SMTP_EMAIL and update SMTP_PASSWORD.'
+        : 'Email delivery failed: unable to send OTP to your Gmail right now. Please check SMTP configuration.'
+    );
   }
-
-  const isDev = process.env.NODE_ENV !== 'production' && !process.env.VERCEL;
-  if (isDev) {
-    return { delivered: false, devOtp: otp };
-  }
-
-  throw new Error('Email service not configured');
 }
 
 async function verifyAndConsumeOtp(email, otp, { purpose, markUsed = false } = {}) {
@@ -121,4 +139,4 @@ async function verifyAndConsumeOtp(email, otp, { purpose, markUsed = false } = {
   return { ok: true, record };
 }
 
-module.exports = { issueEmailOtp, verifyAndConsumeOtp };
+module.exports = { issueEmailOtp, verifyAndConsumeOtp, buildSmtpTransporter, OtpDeliveryError };

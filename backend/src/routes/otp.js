@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { authRateLimiter, validateBody, z } = require('../middleware/security');
-const { issueEmailOtp, verifyAndConsumeOtp } = require('../utils/otpService');
+const { issueEmailOtp, verifyAndConsumeOtp, OtpDeliveryError } = require('../utils/otpService');
 
 const sendOtpSchema = z.object({
   email: z.string().email('Valid email is required').max(150),
@@ -14,15 +14,15 @@ const verifyOtpSchema = z.object({
 
 router.post('/send', authRateLimiter, validateBody(sendOtpSchema), async (req, res) => {
   try {
-    const result = await issueEmailOtp(req.body.email, 'general');
+    await issueEmailOtp(req.body.email, 'general');
     return res.json({
       success: true,
-      message: result.delivered
-        ? 'OTP sent to your email successfully. Please check your inbox.'
-        : 'OTP generated for verification.',
-      ...(result.devOtp ? { devOtp: result.devOtp } : {}),
+      message: 'OTP sent to your email successfully. Please check your Gmail inbox.',
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof OtpDeliveryError) {
+      return res.status(err.status).json({ success: false, message: err.message });
+    }
     return res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });

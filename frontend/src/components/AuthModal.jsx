@@ -36,7 +36,6 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
   const [otpSent, setOtpSent] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
   const [otpLoading, setOtpLoading] = useState(false);
-  const [devOtpHint, setDevOtpHint] = useState('');
 
   // Failed login attempts + math CAPTCHA (#7)
   const [failedAttempts, setFailedAttempts] = useState(0);
@@ -53,7 +52,6 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
   const [resetEmail, setResetEmail] = useState('');
   const [resetToken, setResetToken] = useState('');
   const [resetNewPassword, setResetNewPassword] = useState('');
-  const [devResetHint, setDevResetHint] = useState('');
 
   const regPwdCheck = validateStrongPassword(form.password);
   const resetPwdCheck = validateStrongPassword(resetNewPassword);
@@ -66,13 +64,11 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
     setOtpSent(false);
     setOtpVerified(false);
     setOtpCode('');
-    setDevOtpHint('');
     if (nextMode === 'forgot') {
       setForgotStep('request');
       setResetEmail(form.email || '');
       setResetToken('');
       setResetNewPassword('');
-      setDevResetHint('');
     }
   }
 
@@ -89,7 +85,6 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
         body: JSON.stringify({ email: form.email.trim().toLowerCase() }),
       });
       setOtpSent(true);
-      if (res.devOtp) setDevOtpHint(res.devOtp);
       showToast?.(res.message || 'Verification OTP sent to your email.', 'info');
     } catch (err) {
       setError(err.message);
@@ -146,7 +141,6 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
       if (res.requires2FA) {
         setTwoFactorToken(res.twoFactorToken);
         setTwoFactorHint(res.emailHint || form.email);
-        setDevOtpHint(res.devOtp || '');
         setTwoFactorOtp('');
         setMode('2fa');
         showToast?.('2FA code sent to your registered email.', 'info');
@@ -200,7 +194,6 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
         method: 'POST',
         body: JSON.stringify({ twoFactorToken }),
       });
-      if (res.devOtp) setDevOtpHint(res.devOtp);
       showToast?.(res.message || 'New 2FA code dispatched.', 'info');
     } catch (err) {
       setError(err.message);
@@ -267,12 +260,8 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
         method: 'POST',
         body: JSON.stringify({ email: resetEmail.trim().toLowerCase() }),
       });
-      if (res.devResetToken) {
-        setDevResetHint(res.devResetToken);
-        setResetToken(res.devResetToken);
-      }
       setForgotStep('reset');
-      showToast?.(res.message || 'Reset token issued (valid for 15 minutes).', 'info');
+      showToast?.(res.message || 'Reset token sent to your email (valid for 15 minutes).', 'info');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -386,11 +375,9 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
           {/* MODE: 2FA VERIFICATION (#9) */}
           {mode === '2fa' && (
             <form onSubmit={handleVerify2FA} className="space-y-4">
-              {devOtpHint && (
-                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs">
-                  Local dev 2FA OTP (SMTP unset): <span className="font-mono font-bold">{devOtpHint}</span>
-                </div>
-              )}
+              <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 text-emerald-800 text-xs">
+                Check your Gmail inbox &amp; spam folder (<span className="font-semibold">{twoFactorHint}</span>) for the 6-digit 2FA code.
+              </div>
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1.5">
                   6-Digit 2FA Security Code
@@ -472,11 +459,6 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
                 </form>
               ) : (
                 <form onSubmit={handleResetSubmit} className="space-y-3.5">
-                  {devResetHint && (
-                    <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] break-all">
-                      Local dev reset token pre-filled (SMTP unset): <span className="font-mono font-bold">{devResetHint}</span>
-                    </div>
-                  )}
                   <div>
                     <label className="block text-xs font-semibold text-gray-700 mb-1">
                       One-Time Reset Token (15m TTL)
@@ -683,11 +665,9 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
 
               {otpSent && !otpVerified && (
                 <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-2">
-                  {devOtpHint && (
-                    <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1">
-                      Local dev OTP (SMTP unset): <span className="font-mono font-bold">{devOtpHint}</span>
-                    </div>
-                  )}
+                  <p className="text-[11px] text-emerald-800 font-medium">
+                    OTP sent to your email. Check your Gmail inbox (and spam folder).
+                  </p>
                   <div className="flex gap-2">
                     <input
                       type="text"

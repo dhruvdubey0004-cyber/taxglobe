@@ -21,7 +21,7 @@ const {
   strongPasswordSchema,
   z,
 } = require('../middleware/security');
-const { issueEmailOtp, verifyAndConsumeOtp } = require('../utils/otpService');
+const { issueEmailOtp, verifyAndConsumeOtp, buildSmtpTransporter, OtpDeliveryError } = require('../utils/otpService');
 
 const router = express.Router();
 
@@ -158,7 +158,7 @@ router.post('/login', authRateLimiter, validateBody(loginSchema), async (req, re
 
     // #9 Mandatory 2FA for Admin and CA roles
     if (user.role === 'Admin' || user.role === 'CA') {
-      const otpResult = await issueEmailOtp(user.email, '2fa');
+      await issueEmailOtp(user.email, '2fa');
       const twoFactorToken = signTwoFactorToken(user);
       const maskedEmail = user.email.replace(/^(.{2})(.*)(@.*)$/, (_, a, b, c) => `${a}${'*'.repeat(Math.min(b.length, 6))}${c}`);
       return res.json({
@@ -166,7 +166,6 @@ router.post('/login', authRateLimiter, validateBody(loginSchema), async (req, re
         twoFactorToken,
         emailHint: maskedEmail,
         message: `2FA required for ${user.role} login. Enter the 6-digit code sent to ${maskedEmail}.`,
-        ...(otpResult.devOtp ? { devOtp: otpResult.devOtp } : {}),
       });
     }
 
@@ -175,7 +174,10 @@ router.post('/login', authRateLimiter, validateBody(loginSchema), async (req, re
       ...tokens,
       user: formatUserPayload(user),
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof OtpDeliveryError) {
+      return res.status(err.status).json({ success: false, message: err.message });
+    }
     res.status(500).json({ message: 'Something went wrong. Please try again later.' });
   }
 });
@@ -205,7 +207,10 @@ router.post('/verify-2fa', authRateLimiter, validateBody(twoFactorSchema), async
       ...tokens,
       user: formatUserPayload(user),
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof OtpDeliveryError) {
+      return res.status(err.status).json({ success: false, message: err.message });
+    }
     res.status(500).json({ message: 'Something went wrong. Please try again later.' });
   }
 });
@@ -225,13 +230,15 @@ router.post('/resend-2fa', authRateLimiter, validateBody(z.object({
     const user = await User.findById(decoded.id);
     if (!user) return res.status(404).json({ message: 'Account not found.' });
 
-    const otpResult = await issueEmailOtp(user.email, '2fa');
+    await issueEmailOtp(user.email, '2fa');
     res.json({
       success: true,
       message: 'A new 2FA verification code has been sent to your email.',
-      ...(otpResult.devOtp ? { devOtp: otpResult.devOtp } : {}),
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof OtpDeliveryError) {
+      return res.status(err.status).json({ success: false, message: err.message });
+    }
     res.status(500).json({ message: 'Something went wrong. Please try again later.' });
   }
 });
@@ -283,9 +290,14 @@ router.post('/logout', async (req, res) => {
 router.post('/forgot-password', authRateLimiter, validateBody(forgotPasswordSchema), async (req, res) => {
   try {
     const cleanEmail = req.body.email.toLowerCase().trim();
-    const user = await User.findOne({ email: cleanEmail }).select('_id email name');
+    const { transporter, fromEmail } = buildSmtpTransporter();
+    if (!transporter) {
+      throw new OtpDeliveryError(
+        'SMTP credentials (SMTP_EMAIL / SMTP_PASSWORD) are not configured on the server.'
+      );
+    }
 
-    let devResetToken = undefined;
+    const user = await User.findOne({ email: cleanEmail }).select('_id email name');
 
     if (user) {
       await PasswordReset.deleteMany({ userId: user._id });
@@ -298,42 +310,41 @@ router.post('/forgot-password', authRateLimiter, validateBody(forgotPasswordSche
         expiresAt: new Date(Date.now() + 15 * 60 * 1000),
       });
 
-      if (process.env.SMTP_EMAIL && process.env.SMTP_PASSWORD) {
-        try {
-          const nodemailer = require('nodemailer');
-          const transporter = nodemailer.createTransport({
-            service: 'gmail',
-            auth: { user: process.env.SMTP_EMAIL, pass: process.env.SMTP_PASSWORD },
-          });
-          await transporter.sendMail({
-            from: `"TaxGlobe Security" <${process.env.SMTP_EMAIL}>`,
-            to: cleanEmail,
-            subject: 'TaxGlobe Password Reset Token',
-            html: `
-              <div style="font-family: 'Segoe UI', sans-serif; max-width: 500px; margin: 0 auto; padding: 28px; background: #f9fafb; border-radius: 14px; border: 1px solid #e5e7eb;">
-                <h2 style="color: #111827;">Reset Your TaxGlobe Password</h2>
-                <p style="color: #4b5563; font-size: 14px;">Copy the one-time reset token below into the Reset Password form (valid for 15 minutes):</p>
-                <div style="background: #ecfdf5; border: 1px solid #10b981; border-radius: 10px; padding: 14px; font-family: monospace; word-break: break-all; font-size: 13px; color: #065f46; margin: 16px 0;">
-                  ${rawToken}
-                </div>
-                <p style="color: #6b7280; font-size: 12px;">If you did not request this reset, ignore this email.</p>
+      try {
+        await transporter.sendMail({
+          from: `"TaxGlobe Security" <${fromEmail}>`,
+          to: cleanEmail,
+          subject: 'TaxGlobe Password Reset Token',
+          html: `
+            <div style="font-family: 'Segoe UI', sans-serif; max-width: 500px; margin: 0 auto; padding: 28px; background: #f9fafb; border-radius: 14px; border: 1px solid #e5e7eb;">
+              <h2 style="color: #111827;">Reset Your TaxGlobe Password</h2>
+              <p style="color: #4b5563; font-size: 14px;">Copy the one-time reset token below into the Reset Password form (valid for 15 minutes):</p>
+              <div style="background: #ecfdf5; border: 1px solid #10b981; border-radius: 10px; padding: 14px; font-family: monospace; word-break: break-all; font-size: 13px; color: #065f46; margin: 16px 0;">
+                ${rawToken}
               </div>
-            `,
-          });
-        } catch {
-          // Absorb SMTP failure to keep uniform non-enumerating response
-        }
-      } else if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
-        devResetToken = rawToken;
+              <p style="color: #6b7280; font-size: 12px;">If you did not request this reset, ignore this email.</p>
+            </div>
+          `,
+        });
+      } catch (mailErr) {
+        await PasswordReset.deleteMany({ userId: user._id }).catch(() => {});
+        const isAuthErr = mailErr.code === 'EAUTH' || mailErr.responseCode === 535;
+        throw new OtpDeliveryError(
+          isAuthErr
+            ? 'Password reset email failed: Gmail rejected SMTP credentials (535). Update SMTP_EMAIL & Google App Password.'
+            : 'Unable to send password reset email right now.'
+        );
       }
     }
 
     res.json({
       success: true,
-      message: 'If an account matches that email, a password reset token has been sent (valid for 15 minutes).',
-      ...(devResetToken ? { devResetToken } : {}),
+      message: 'If an account matches that email, a password reset token has been sent to your Gmail inbox (valid for 15 minutes).',
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof OtpDeliveryError) {
+      return res.status(err.status).json({ success: false, message: err.message });
+    }
     res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
   }
 });
