@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { gsap } from 'gsap';
 import { Calculator, ArrowRight, TrendingDown, Info } from 'lucide-react';
 import { apiFetch, WORLD_COUNTRIES, normalizeCountryCode, getCountryInfo, formatCurrency } from '../utils';
+import { trackEvent } from '../utils/analytics';
 
 const PRESETS = [
   { label: '₹10L', val: 1000000 },
@@ -97,6 +98,12 @@ export default function DTAACalculator({ showToast, setApiStatus }) {
       setResult(data);
       sessionStorage.setItem('taxglobe_calc_result', JSON.stringify(data));
       sessionStorage.setItem('taxglobe_calc_form', JSON.stringify(form));
+      trackEvent('calculator_used', {
+        from_country: form.from,
+        to_country: form.to,
+        income_type: form.income_type,
+        gross_income: Number(form.gross_income) || 0,
+      });
       setApiStatus('connected');
     } catch (err) {
       showToast(`Calculation error: ${err.message}`, 'error');

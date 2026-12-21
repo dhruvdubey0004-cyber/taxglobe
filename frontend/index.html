@@ -3,11 +3,30 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="google-site-verification" content="%VITE_GSC_VERIFICATION%" />
+    <meta name="description" content="TaxGlobe — Cross-border DTAA tax optimization, withholding tax calculator, HoldCo simulator, bilateral treaty registry, and compliance onboarding." />
     <title>TaxGlobe — Cross-Border Tax & Structure Optimization</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌐</text></svg>" />
+    <!-- Google Analytics 4 (loads dynamically only when VITE_GA_MEASUREMENT_ID is configured) -->
+    <script>
+      window.dataLayer = window.dataLayer || [];
+      function gtag(){window.dataLayer.push(arguments);}
+      window.gtag = gtag;
+      (function () {
+        var gaId = '%VITE_GA_MEASUREMENT_ID%';
+        if (!gaId || gaId.charAt(0) === '%' || !/^G-[A-Z0-9]+$/i.test(gaId)) return;
+        window.__TAXGLOBE_GA_ID = gaId;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gaId);
+        document.head.appendChild(s);
+        gtag('js', new Date());
+        gtag('config', gaId, { send_page_view: false });
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

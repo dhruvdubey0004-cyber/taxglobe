@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Layers, CheckCircle, XCircle, Star, TrendingUp, Calendar, X, User, Mail, Phone, MessageSquare } from 'lucide-react';
 import { apiFetch, WORLD_COUNTRIES, normalizeCountryCode, getCountryInfo, formatCurrency } from '../utils';
+import { trackEvent } from '../utils/analytics';
 
 const BIZ = ['SaaS', 'Consulting', 'Manufacturing', 'E-commerce', 'FinTech', 'Agency & IT Services', 'IP Licensing'];
 
@@ -188,6 +189,12 @@ export default function Simulator({ showToast, setApiStatus }) {
       setRan(true);
       sessionStorage.setItem('taxglobe_sim_structures', JSON.stringify(list));
       sessionStorage.setItem('taxglobe_sim_form', JSON.stringify(form));
+      trackEvent('holdco_simulation_done', {
+        customer_location: form.customer_location,
+        investor_location: form.investor_location,
+        founder_location: form.founder_location,
+        business_type: form.business_type,
+      });
       setApiStatus('connected');
     } catch (err) {
       showToast(`Simulation error: ${err.message}`, 'error');

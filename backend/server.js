@@ -19,6 +19,7 @@ const chatRoutes = require('./src/routes/chat');
 const onboardingRoutes = require('./src/routes/onboarding');
 const otpRoutes = require('./src/routes/otp');
 const adminRoutes = require('./src/routes/admin');
+const feedbackRoutes = require('./src/routes/feedback');
 const securityFeaturesRoutes = require('./src/routes/securityFeatures');
 
 const app = express();
@@ -154,6 +155,7 @@ app.use('/api', chatRoutes);
 app.use('/api', onboardingRoutes);
 app.use('/api/otp', otpRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/api', feedbackRoutes);
 app.use('/api', securityFeaturesRoutes);
 
 // 404 fallback

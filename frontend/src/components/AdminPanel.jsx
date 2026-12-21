@@ -6,8 +6,21 @@ import {
   Lock, TrendingUp, Filter, Phone, Mail, ChevronRight, Shield,
   UserPlus, Plus, X, Loader2, Eye, ArrowRight, ArrowLeftRight,
   DollarSign, Sparkles, Building2, MapPin, Settings, Calculator,
-  Edit2, Save, PlusCircle, ArrowUpDown, StickyNote, Download
+  Edit2, Save, PlusCircle, ArrowUpDown, StickyNote, Download,
+  BarChart3, MessageSquarePlus, Star
 } from 'lucide-react';
+import {
+  ResponsiveContainer,
+  LineChart,
+  Line,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+} from 'recharts';
 import { apiFetch, formatCurrency, getCountryInfo, WORLD_COUNTRIES, validateStrongPassword } from '../utils';
 
 const COUNTRY_LOOKUP = {
@@ -80,6 +93,8 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
   const [serviceLeadStatusFilter, setServiceLeadStatusFilter] = useState('All');
   const [simCorridorFilter, setSimCorridorFilter] = useState('All');
   const [simIncomeFilter, setSimIncomeFilter] = useState('All');
+  const [feedbackRatingFilter, setFeedbackRatingFilter] = useState('All');
+  const [feedbackCategoryFilter, setFeedbackCategoryFilter] = useState('All');
 
   function resetAllFilters() {
     setSearchQuery('');
@@ -91,6 +106,8 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
     setServiceLeadStatusFilter('All');
     setSimCorridorFilter('All');
     setSimIncomeFilter('All');
+    setFeedbackRatingFilter('All');
+    setFeedbackCategoryFilter('All');
   }
 
   function exportToCSV(filename, headers, rows) {
@@ -140,6 +157,10 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
   const [documentsList, setDocumentsList] = useState([]);
   const [backupsList, setBackupsList] = useState([]);
   const [creatingBackup, setCreatingBackup] = useState(false);
+  const [feedbackList, setFeedbackList] = useState([]);
+  const [analyticsData, setAnalyticsData] = useState(null);
+  const [analyticsRange, setAnalyticsRange] = useState('30d');
+  const [analyticsChartType, setAnalyticsChartType] = useState('bar');
   const [newUserForm, setNewUserForm] = useState({
     name: '',
     email: '',
@@ -158,7 +179,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
     }
     setLoading(true);
     try {
-      const [statsRes, usersRes, onbRes, otpsRes, treatiesRes, simsRes, svcsRes, corrsRes, rulesRes, docsRes, backupsRes] = await Promise.allSettled([
+      const [statsRes, usersRes, onbRes, otpsRes, treatiesRes, simsRes, svcsRes, corrsRes, rulesRes, docsRes, backupsRes, feedbackRes, analyticsRes] = await Promise.allSettled([
         apiFetch('/api/admin/stats'),
         apiFetch('/api/admin/users'),
         apiFetch('/api/admin/onboarding'),
@@ -170,6 +191,8 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
         apiFetch('/api/admin/calculator-rules'),
         apiFetch('/api/admin/documents'),
         apiFetch('/api/admin/backups'),
+        apiFetch('/api/admin/feedback'),
+        apiFetch('/api/admin/analytics'),
       ]);
 
       if (statsRes.status === 'fulfilled' && statsRes.value?.success) {
@@ -206,6 +229,12 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
       }
       if (backupsRes.status === 'fulfilled' && backupsRes.value?.data) {
         setBackupsList(backupsRes.value.data);
+      }
+      if (feedbackRes.status === 'fulfilled' && feedbackRes.value?.data) {
+        setFeedbackList(feedbackRes.value.data);
+      }
+      if (analyticsRes.status === 'fulfilled' && analyticsRes.value?.data) {
+        setAnalyticsData(analyticsRes.value.data);
       }
     } catch (err) {
       showToast?.(`Error loading admin data: ${err.message}`, 'error');
@@ -315,6 +344,17 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
       showToast?.(err.message || 'Backup failed', 'error');
     } finally {
       setCreatingBackup(false);
+    }
+  }
+
+  async function handleDeleteFeedback(id) {
+    if (!window.confirm('Delete this feedback entry?')) return;
+    try {
+      await apiFetch(`/api/admin/feedback/${id}`, { method: 'DELETE' });
+      showToast?.('Feedback entry removed', 'success');
+      setFeedbackList(prev => prev.filter(item => item._id !== id));
+    } catch (err) {
+      showToast?.(`Delete failed: ${err.message}`, 'error');
     }
   }
 
@@ -524,6 +564,8 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
 
   const navTabs = [
     { id: 'overview', label: 'Dashboard Overview', icon: TrendingUp },
+    { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+    { id: 'feedback', label: `Feedback (${feedbackList.length})`, icon: MessageSquarePlus },
     { id: 'users', label: `Users (${usersList.length})`, icon: Users },
     { id: 'onboarding', label: `Onboarding Leads (${pureOnboardingList.length})`, icon: FileText },
     { id: 'service-leads', label: `Service Leads (${serviceLeadsList.length})`, icon: Sparkles },
@@ -1878,6 +1920,312 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
           </motion.div>
         )}
       </AnimatePresence>
+
+      {/* 1B. ANALYTICS TAB (DAILY USER ACQUISITION CHART) */}
+      {activeSubTab === 'analytics' && (() => {
+        const summary = analyticsData?.summary || {
+          todaySignups: 0,
+          last7DaysSignups: 0,
+          last30DaysSignups: 0,
+          todayOnboarding: 0,
+          last7DaysOnboarding: 0,
+          last30DaysOnboarding: 0,
+          todayServiceEnquiries: 0,
+          last7DaysServiceEnquiries: 0,
+          last30DaysServiceEnquiries: 0,
+        };
+        const series = analyticsRange === '7d'
+          ? (analyticsData?.last7Days || [])
+          : (analyticsData?.last30Days || []);
+
+        return (
+          <div className="space-y-6">
+            {/* Top 3 Signup Metric Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="glass p-5 rounded-3xl border border-white/80 shadow-sm">
+                <div className="text-xs font-bold uppercase tracking-wider text-emerald-700 mb-1">Today Signups</div>
+                <div className="text-3xl font-black text-gray-900">{summary.todaySignups}</div>
+                <div className="text-[11px] text-gray-500 mt-1">
+                  {summary.todayOnboarding} Onboarding · {summary.todayServiceEnquiries} Service Enquiries
+                </div>
+              </div>
+
+              <div className="glass p-5 rounded-3xl border border-white/80 shadow-sm">
+                <div className="text-xs font-bold uppercase tracking-wider text-blue-700 mb-1">Last 7 Days Signups</div>
+                <div className="text-3xl font-black text-gray-900">{summary.last7DaysSignups}</div>
+                <div className="text-[11px] text-gray-500 mt-1">
+                  {summary.last7DaysOnboarding} Onboarding · {summary.last7DaysServiceEnquiries} Service Enquiries
+                </div>
+              </div>
+
+              <div className="glass p-5 rounded-3xl border border-white/80 shadow-sm">
+                <div className="text-xs font-bold uppercase tracking-wider text-purple-700 mb-1">Last 30 Days Signups</div>
+                <div className="text-3xl font-black text-gray-900">{summary.last30DaysSignups}</div>
+                <div className="text-[11px] text-gray-500 mt-1">
+                  {summary.last30DaysOnboarding} Onboarding · {summary.last30DaysServiceEnquiries} Service Enquiries
+                </div>
+              </div>
+            </div>
+
+            {/* Chart Card */}
+            <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-5">
+              <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-lg font-bold text-gray-900">Daily User Acquisition &amp; Leads</h3>
+                  <p className="text-xs text-gray-500">
+                    Daily signups, onboarding leads, and service enquiries (IST timezone).
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="inline-flex rounded-xl bg-gray-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsRange('7d')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                        analyticsRange === '7d' ? 'bg-white text-emerald-700 shadow-xs' : 'text-gray-500'
+                      }`}
+                    >
+                      Last 7 Days
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsRange('30d')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                        analyticsRange === '30d' ? 'bg-white text-emerald-700 shadow-xs' : 'text-gray-500'
+                      }`}
+                    >
+                      Last 30 Days
+                    </button>
+                  </div>
+
+                  <div className="inline-flex rounded-xl bg-gray-100 p-1">
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsChartType('bar')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                        analyticsChartType === 'bar' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'
+                      }`}
+                    >
+                      Bar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAnalyticsChartType('line')}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                        analyticsChartType === 'line' ? 'bg-white text-gray-900 shadow-xs' : 'text-gray-500'
+                      }`}
+                    >
+                      Line
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => exportToCSV(
+                      `taxglobe_analytics_${analyticsRange}`,
+                      ['Date', 'Signups', 'Onboarding Leads', 'Service Enquiries'],
+                      series.map(row => [row.date, row.signups, row.onboardingLeads, row.serviceEnquiries])
+                    )}
+                    className="btn-secondary py-2 px-3.5 text-xs font-bold flex items-center gap-1.5"
+                  >
+                    <Download className="w-3.5 h-3.5" /> Export CSV
+                  </button>
+                </div>
+              </div>
+
+              <div className="w-full h-80">
+                <ResponsiveContainer width="100%" height="100%">
+                  {analyticsChartType === 'line' ? (
+                    <LineChart data={series} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#6b7280' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#6b7280' }} />
+                      <Tooltip />
+                      <Legend />
+                      <Line type="monotone" dataKey="signups" name="Signups" stroke="#10b981" strokeWidth={2.5} dot={{ r: 3 }} />
+                      <Line type="monotone" dataKey="onboardingLeads" name="Onboarding Leads" stroke="#3b82f6" strokeWidth={2.5} dot={{ r: 3 }} />
+                      <Line type="monotone" dataKey="serviceEnquiries" name="Service Enquiries" stroke="#8b5cf6" strokeWidth={2.5} dot={{ r: 3 }} />
+                    </LineChart>
+                  ) : (
+                    <BarChart data={series} margin={{ top: 10, right: 20, left: 0, bottom: 5 }}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#e5e7eb" />
+                      <XAxis dataKey="label" tick={{ fontSize: 11, fill: '#6b7280' }} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#6b7280' }} />
+                      <Tooltip />
+                      <Legend />
+                      <Bar dataKey="signups" name="Signups" fill="#10b981" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="onboardingLeads" name="Onboarding Leads" fill="#3b82f6" radius={[6, 6, 0, 0]} />
+                      <Bar dataKey="serviceEnquiries" name="Service Enquiries" fill="#8b5cf6" radius={[6, 6, 0, 0]} />
+                    </BarChart>
+                  )}
+                </ResponsiveContainer>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* 1C. FEEDBACK TAB */}
+      {activeSubTab === 'feedback' && (() => {
+        const filteredFeedback = feedbackList.filter(item => {
+          const matchesRating = feedbackRatingFilter === 'All' || String(item.rating) === feedbackRatingFilter;
+          const matchesCategory = feedbackCategoryFilter === 'All' || item.category === feedbackCategoryFilter;
+          const q = searchQuery.toLowerCase();
+          const matchesSearch =
+            !q ||
+            item.comment?.toLowerCase().includes(q) ||
+            item.name?.toLowerCase().includes(q) ||
+            item.pageUrl?.toLowerCase().includes(q);
+          return matchesRating && matchesCategory && matchesSearch;
+        });
+
+        const avgRating = feedbackList.length
+          ? (feedbackList.reduce((acc, f) => acc + Number(f.rating || 0), 0) / feedbackList.length).toFixed(1)
+          : '—';
+
+        return (
+          <div className="glass rounded-3xl p-6 border border-white/80 shadow-xl space-y-5">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-lg font-bold text-gray-900">
+                  Customer Feedback ({filteredFeedback.length} of {feedbackList.length})
+                </h3>
+                <p className="text-xs text-gray-500">
+                  Average Rating: <strong className="text-amber-600">{avgRating} / 5</strong>
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Search feedback..."
+                    value={searchQuery}
+                    onChange={e => setSearchQuery(e.target.value)}
+                    className="input-field pl-9 py-2 text-xs w-48"
+                  />
+                </div>
+
+                <select
+                  value={feedbackRatingFilter}
+                  onChange={e => setFeedbackRatingFilter(e.target.value)}
+                  className="input-field py-2 text-xs font-semibold w-auto"
+                >
+                  <option value="All">All Ratings</option>
+                  <option value="5">5 Stars</option>
+                  <option value="4">4 Stars</option>
+                  <option value="3">3 Stars</option>
+                  <option value="2">2 Stars</option>
+                  <option value="1">1 Star</option>
+                </select>
+
+                <select
+                  value={feedbackCategoryFilter}
+                  onChange={e => setFeedbackCategoryFilter(e.target.value)}
+                  className="input-field py-2 text-xs font-semibold w-auto"
+                >
+                  <option value="All">All Categories</option>
+                  <option value="Bug">Bug</option>
+                  <option value="Feature">Feature</option>
+                  <option value="UI">UI</option>
+                  <option value="Other">Other</option>
+                </select>
+
+                <button
+                  type="button"
+                  onClick={() => exportToCSV(
+                    'taxglobe_feedback',
+                    ['Name', 'Rating', 'Category', 'Comment', 'Page URL', 'Date'],
+                    filteredFeedback.map(f => [
+                      f.name || 'Anonymous',
+                      f.rating,
+                      f.category,
+                      f.comment,
+                      f.pageUrl || '',
+                      f.createdAt ? new Date(f.createdAt).toLocaleString() : '',
+                    ])
+                  )}
+                  className="btn-secondary py-2 px-3.5 text-xs font-bold flex items-center gap-1.5"
+                >
+                  <Download className="w-3.5 h-3.5" /> Export CSV
+                </button>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-gray-200/80 text-gray-500 uppercase tracking-wider text-[10px]">
+                    <th className="py-3 px-3">User</th>
+                    <th className="py-3 px-3">Rating</th>
+                    <th className="py-3 px-3">Category</th>
+                    <th className="py-3 px-3">Comment</th>
+                    <th className="py-3 px-3">Page</th>
+                    <th className="py-3 px-3">Date</th>
+                    <th className="py-3 px-3 text-right">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {filteredFeedback.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-gray-400">
+                        {feedbackList.length === 0 ? 'No customer feedback submitted yet.' : 'No feedback matches your selected filters.'}
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredFeedback.map(item => (
+                      <tr key={item._id} className="hover:bg-gray-50/60 transition-colors">
+                        <td className="py-3 px-3 font-semibold text-gray-900 whitespace-nowrap">
+                          {item.name || 'Anonymous'}
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 text-amber-600 font-bold bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-full">
+                            <Star className="w-3 h-3 fill-amber-400 text-amber-400" /> {item.rating}/5
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 whitespace-nowrap">
+                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-bold border ${
+                            item.category === 'Bug'
+                              ? 'bg-red-50 text-red-700 border-red-200'
+                              : item.category === 'Feature'
+                              ? 'bg-blue-50 text-blue-700 border-blue-200'
+                              : item.category === 'UI'
+                              ? 'bg-purple-50 text-purple-700 border-purple-200'
+                              : 'bg-gray-50 text-gray-700 border-gray-200'
+                          }`}>
+                            {item.category}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3 text-gray-700 max-w-sm whitespace-pre-wrap break-words">
+                          {item.comment}
+                        </td>
+                        <td className="py-3 px-3 text-[11px] font-mono text-gray-500 max-w-[160px] truncate" title={item.pageUrl || ''}>
+                          {item.pageUrl || '—'}
+                        </td>
+                        <td className="py-3 px-3 text-gray-400 whitespace-nowrap">
+                          {item.createdAt ? new Date(item.createdAt).toLocaleString() : '—'}
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteFeedback(item._id)}
+                            className="p-1.5 text-red-500 hover:bg-red-50 rounded-lg transition-colors"
+                            title="Delete feedback"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 4B. KYC DOCUMENTS VERIFICATION TAB */}
       {activeSubTab === 'documents' && (

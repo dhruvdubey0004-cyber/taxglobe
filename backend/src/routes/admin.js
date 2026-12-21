@@ -18,6 +18,7 @@ const ServicePricing = require('../models/servicePricing');
 const Corridor = require('../models/corridor');
 const CalculatorRules = require('../models/calculatorRules');
 const Document = require('../models/document');
+const Feedback = require('../models/feedback');
 
 // Lock EVERY /api/admin/* route strictly behind JWT + DB-verified Admin role + IP Allowlist check
 router.use(requireAuth, requireAdmin, requireAdminIP);
@@ -516,6 +517,130 @@ router.post('/backups', async (req, res) => {
       success: true,
       message: 'Encrypted off-site snapshot backup created successfully.',
       data: snapshotInfo,
+    });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+// ── CUSTOMER FEEDBACK MANAGEMENT ─────────────────────────────────
+router.get('/feedback', async (req, res) => {
+  try {
+    const list = await Feedback.find().sort({ createdAt: -1 });
+    res.json({ success: true, data: list });
+  } catch {
+    res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });
+  }
+});
+
+router.delete('/feedback/:id', async (req, res) => {
+  try {
+    await Feedback.findByIdAndDelete(req.params.id);
+    res.json({ success: true, message: 'Feedback entry removed' });
+  } catch {
+    res.status(400).json({ success: false, message: 'Failed to delete feedback entry.' });
+  }
+});
+
+// ── DAILY USER ACQUISITION & CONVERSION ANALYTICS ────────────────
+router.get('/analytics', async (req, res) => {
+  try {
+    const TZ = 'Asia/Kolkata';
+    const dayFormatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: TZ,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    });
+    const labelFormatter = new Intl.DateTimeFormat('en-IN', {
+      timeZone: TZ,
+      day: 'numeric',
+      month: 'short',
+    });
+
+    const todayKey = dayFormatter.format(new Date());
+    const start30Days = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+
+    const [signupAgg, onboardingAgg, serviceAgg] = await Promise.all([
+      User.aggregate([
+        { $match: { createdAt: { $gte: start30Days } } },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: TZ } },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+      Onboarding.aggregate([
+        {
+          $match: {
+            createdAt: { $gte: start30Days },
+            isServiceEnquiry: { $ne: true },
+            $or: [{ serviceCode: '' }, { serviceCode: null }, { serviceCode: { $exists: false } }],
+          },
+        },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: TZ } },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+      Onboarding.aggregate([
+        {
+          $match: {
+            createdAt: { $gte: start30Days },
+            $or: [{ isServiceEnquiry: true }, { serviceCode: { $exists: true, $nin: ['', null] } }],
+          },
+        },
+        {
+          $group: {
+            _id: { $dateToString: { format: '%Y-%m-%d', date: '$createdAt', timezone: TZ } },
+            count: { $sum: 1 },
+          },
+        },
+      ]),
+    ]);
+
+    const toMap = (rows) => new Map(rows.map(r => [r._id, r.count]));
+    const signupMap = toMap(signupAgg);
+    const onboardingMap = toMap(onboardingAgg);
+    const serviceMap = toMap(serviceAgg);
+
+    const last30Days = [];
+    for (let i = 29; i >= 0; i -= 1) {
+      const d = new Date(Date.now() - i * 24 * 60 * 60 * 1000);
+      const key = dayFormatter.format(d);
+      last30Days.push({
+        date: key,
+        label: labelFormatter.format(d),
+        signups: signupMap.get(key) || 0,
+        onboardingLeads: onboardingMap.get(key) || 0,
+        serviceEnquiries: serviceMap.get(key) || 0,
+      });
+    }
+
+    const last7Days = last30Days.slice(-7);
+    const sumField = (arr, key) => arr.reduce((acc, row) => acc + row[key], 0);
+    const todayRow = last30Days.find(r => r.date === todayKey) || last30Days[last30Days.length - 1];
+
+    res.json({
+      success: true,
+      data: {
+        summary: {
+          todaySignups: todayRow?.signups || 0,
+          last7DaysSignups: sumField(last7Days, 'signups'),
+          last30DaysSignups: sumField(last30Days, 'signups'),
+          todayOnboarding: todayRow?.onboardingLeads || 0,
+          last7DaysOnboarding: sumField(last7Days, 'onboardingLeads'),
+          last30DaysOnboarding: sumField(last30Days, 'onboardingLeads'),
+          todayServiceEnquiries: todayRow?.serviceEnquiries || 0,
+          last7DaysServiceEnquiries: sumField(last7Days, 'serviceEnquiries'),
+          last30DaysServiceEnquiries: sumField(last30Days, 'serviceEnquiries'),
+        },
+        last7Days,
+        last30Days,
+      },
     });
   } catch {
     res.status(500).json({ success: false, message: 'Something went wrong. Please try again later.' });

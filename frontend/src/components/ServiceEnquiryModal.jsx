@@ -6,6 +6,7 @@ import {
   FileText, Globe2, HelpCircle
 } from 'lucide-react';
 import { apiFetch, MOBILE_REGEX, PAN_REGEX, AADHAAR_REGEX } from '../utils';
+import { trackEvent } from '../utils/analytics';
 
 export default function ServiceEnquiryModal({ service, isOpen, onClose, onSuccess }) {
   const [formData, setFormData] = useState({
@@ -132,6 +133,10 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
       });
 
       if (res.success) {
+        trackEvent('service_enquiry_submitted', {
+          service_code: service.code,
+          service_name: service.name,
+        });
         setIsSuccess(true);
         if (onSuccess) onSuccess(res.data);
       } else {

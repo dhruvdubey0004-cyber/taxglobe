@@ -15,6 +15,7 @@ import {
   AlertTriangle,
 } from 'lucide-react';
 import { apiFetch, validateStrongPassword } from '../utils';
+import { trackEvent } from '../utils/analytics';
 
 function generateMathChallenge() {
   const a = Math.floor(Math.random() * 9) + 2;
@@ -237,6 +238,7 @@ export default function AuthModal({ onClose, onLogin, showToast, initialMode = '
           otpCode: otpCode.trim(),
         }),
       });
+      trackEvent('signup_success', { method: 'email_otp' });
       showToast?.('Account created safely! Please sign in.', 'success');
       switchMode('login');
       setForm(f => ({ ...f, password: '' }));

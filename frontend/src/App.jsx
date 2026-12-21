@@ -8,7 +8,9 @@ import TreatyRules from './components/TreatyRules';
 import CorridorMaps from './components/CorridorMaps';
 import AuthModal from './components/AuthModal';
 import PrivacyPolicyModal from './components/PrivacyPolicyModal';
+import FeedbackWidget from './components/FeedbackWidget';
 import { ADMIN_ROUTE } from './utils';
+import { trackPageView } from './utils/analytics';
 import Toast from './components/Toast';
 import TaxBot from './components/TaxBot';
 import OnboardingModal from './components/OnboardingModal';
@@ -68,6 +70,12 @@ export default function App() {
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
+
+  // GA4 Page View tracking on mount and route/tab changes
+  useEffect(() => {
+    const pagePath = `/${activeTab === 'home' ? '' : `#${activeTab}`}`;
+    trackPageView(pagePath, `TaxGlobe — ${activeTab}`);
+  }, [activeTab]);
 
   // Auto-sync fresh role from database on load
   useEffect(() => {
@@ -280,6 +288,7 @@ export default function App() {
       />
 
       <Toast toast={toast} onClose={() => setToast(null)} />
+      <FeedbackWidget showToast={showToast} user={user} />
       <TaxBot key={`taxbot-${userKey}`} onNavigateTab={changeTab} />
     </div>
   );
