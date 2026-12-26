@@ -10,7 +10,7 @@ import AuthModal from './components/AuthModal';
 import PrivacyPolicyModal from './components/PrivacyPolicyModal';
 import FeedbackWidget from './components/FeedbackWidget';
 import { ADMIN_ROUTE } from './utils';
-import { trackPageView } from './utils/analytics';
+import { trackPageView, trackEvent } from './utils/analytics';
 import Toast from './components/Toast';
 import TaxBot from './components/TaxBot';
 import OnboardingModal from './components/OnboardingModal';
@@ -25,6 +25,69 @@ const pageVariants = {
   animate: { opacity: 1, y: 0, transition: { duration: 0.35, ease: 'easeOut' } },
   exit: { opacity: 0, y: -10, transition: { duration: 0.2, ease: 'easeIn' } },
 };
+
+const USER_SOCIAL_LINKS = [
+  {
+    name: 'Threads',
+    href: 'https://www.threads.com/@taxglobedtaa',
+    badgeClass: 'bg-gray-950 text-white',
+    hoverClass: 'hover:border-gray-400 hover:bg-white',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M19.5 12a7.5 7.5 0 1 1-1.9-5" />
+        <path d="M15.6 12a3.6 3.6 0 1 1-3.6-3.6c2 0 3.6 1.5 3.6 3.6v.8a2 2 0 0 0 3.9-.8" />
+      </svg>
+    ),
+  },
+  {
+    name: 'Instagram',
+    href: 'https://www.instagram.com/taxglobedtaa?lqvp=dm51aml2dTVwbHZj',
+    badgeClass: 'bg-gradient-to-tr from-[#feda75] via-[#d62976] to-[#4f5bd5] text-white',
+    hoverClass: 'hover:border-pink-300 hover:bg-white',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" aria-hidden="true">
+        <rect x="3.5" y="3.5" width="17" height="17" rx="5" stroke="currentColor" strokeWidth="2" />
+        <circle cx="12" cy="12" r="3.8" stroke="currentColor" strokeWidth="2" />
+        <circle cx="17.2" cy="6.8" r="1.2" fill="currentColor" />
+      </svg>
+    ),
+  },
+  {
+    name: 'LinkedIn',
+    href: 'https://www.linkedin.com/company/taxglobedtaa/',
+    badgeClass: 'bg-[#0A66C2] text-white',
+    hoverClass: 'hover:border-blue-300 hover:bg-white',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor" aria-hidden="true">
+        <circle cx="7.2" cy="7.2" r="1.5" />
+        <rect x="5.8" y="10.2" width="2.8" height="8" rx="0.6" />
+        <path d="M10.6 10.2h2.7v1.1c.5-.8 1.4-1.3 2.7-1.3 2.1 0 3.2 1.3 3.2 3.8v4.4h-2.8v-4c0-1.1-.4-1.7-1.4-1.7s-1.5.7-1.5 1.8v3.9h-2.9v-8Z" />
+      </svg>
+    ),
+  },
+  {
+    name: 'YouTube',
+    href: 'https://youtube.com/@taxglobe-india?si=lYZfHP7WOVX6v-tz',
+    badgeClass: 'bg-[#FF0000] text-white',
+    hoverClass: 'hover:border-red-300 hover:bg-white',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor" aria-hidden="true">
+        <polygon points="9.5,7.8 16.8,12 9.5,16.2" />
+      </svg>
+    ),
+  },
+  {
+    name: 'Facebook',
+    href: 'https://www.facebook.com/profile.php?id=61597723871894',
+    badgeClass: 'bg-[#1877F2] text-white',
+    hoverClass: 'hover:border-sky-300 hover:bg-white',
+    icon: (
+      <svg viewBox="0 0 24 24" className="w-4 h-4" fill="currentColor" aria-hidden="true">
+        <path d="M13.6 20v-7.2h2.4l.4-2.8h-2.8V8.2c0-.8.2-1.4 1.4-1.4h1.5V4.3c-.3 0-1.2-.1-2.2-.1-2.2 0-3.7 1.3-3.7 3.8V10H8.2v2.8h2.4V20h3Z" />
+      </svg>
+    ),
+  },
+];
 
 export default function App() {
   // Read tab from URL hash on load, default to 'onboarding'
@@ -244,7 +307,7 @@ export default function App() {
             <span>Global Cross-Border DTAA &amp; Tax Intelligence — Consult a CA for Binding Filings</span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-gray-500">
             <button
               type="button"
               onClick={() => setPrivacyOpen(true)}
@@ -257,6 +320,33 @@ export default function App() {
             </p>
           </div>
         </div>
+
+        {/* Social Media App Links — User Side Only */}
+        {activeTab !== ADMIN_ROUTE && (
+          <div className="max-w-7xl mx-auto mt-4 pt-4 border-t border-gray-200/60 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+              Connect with TaxGlobe
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
+              {USER_SOCIAL_LINKS.map((item) => (
+                <a
+                  key={item.name}
+                  href={item.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={`Follow TaxGlobe on ${item.name}`}
+                  onClick={() => trackEvent('social_link_click', { platform: item.name })}
+                  className={`inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-2xl bg-white/80 border border-gray-200/80 shadow-xs text-xs font-bold text-gray-700 transition-all hover:shadow-md hover:-translate-y-0.5 ${item.hoverClass}`}
+                >
+                  <span className={`w-7 h-7 rounded-xl flex items-center justify-center shadow-xs shrink-0 ${item.badgeClass}`}>
+                    {item.icon}
+                  </span>
+                  <span>{item.name}</span>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
       </footer>
 
       <PrivacyPolicyModal
