@@ -24,7 +24,7 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
     // SRV-03
     businessType: 'SaaS',
     preferredJurisdiction: 'Singapore',
-    annualTurnover: '$100k - $500k',
+    annualTurnover: '₹80 Lakhs - ₹4 Crore',
   });
 
   const [loading, setLoading] = useState(false);
@@ -485,10 +485,10 @@ export default function ServiceEnquiryModal({ service, isOpen, onClose, onSucces
                         onChange={e => setFormData({ ...formData, annualTurnover: e.target.value })}
                         className="w-full px-2.5 py-2 text-xs rounded-xl border border-gray-200 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 bg-white font-semibold text-gray-800"
                       >
-                        <option value="< $100k">&lt; $100k</option>
-                        <option value="$100k - $500k">$100k - $500k</option>
-                        <option value="$500k - $1M">$500k - $1M</option>
-                        <option value="$1M+">$1M+</option>
+                        <option value="< ₹80 Lakhs">&lt; ₹80 Lakhs</option>
+                        <option value="₹80 Lakhs - ₹4 Crore">₹80 Lakhs - ₹4 Crore</option>
+                        <option value="₹4 Crore - ₹8 Crore">₹4 Crore - ₹8 Crore</option>
+                        <option value="₹8 Crore+">₹8 Crore+</option>
                       </select>
                     </div>
                   </div>

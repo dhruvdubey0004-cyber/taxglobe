@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Users, Search, RefreshCw, Plus, Calendar, Building2,
-  Globe, DollarSign, CheckCircle2, Loader2, ArrowUpRight, Trash2, Lock
+  Globe, IndianRupee, CheckCircle2, Loader2, ArrowUpRight, Trash2, Lock
 } from 'lucide-react';
 import { apiFetch } from '../utils';
 

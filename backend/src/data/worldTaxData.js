@@ -393,7 +393,7 @@ function buildDynamicHoldCoSimulation({ customer_location, investor_location, fo
       path: `${founder.name} -> Singapore -> ${customer.name}`,
       effective_tax_rate: sgEffective,
       annual_savings: Math.max(50000, Math.round((benchmarkRevenue * (directEffectiveTax - sgEffective)) / 100)),
-      setup_cost: 2500,
+      setup_cost: 210000,
       pros: [
         `0% Capital Gains & 8.5–17% Corporate Tax`,
         `Treaty WHT (${sgTreaty.wht_rate}%) with ${customer.name}`,
@@ -416,7 +416,7 @@ function buildDynamicHoldCoSimulation({ customer_location, investor_location, fo
       path: `${founder.name} -> United States (DE) -> ${customer.name}`,
       effective_tax_rate: usEffective,
       annual_savings: Math.max(40000, Math.round((benchmarkRevenue * Math.max(2, directEffectiveTax - usEffective)) / 100)),
-      setup_cost: 1500,
+      setup_cost: 125000,
       pros: [
         cCode === 'US' ? '0% US domestic WHT on customer SaaS billing' : `${usCustomerWht}% WHT via US treaty network`,
         'Gold standard for US/Global VC fundraising & Stripe Atlas',
@@ -438,7 +438,7 @@ function buildDynamicHoldCoSimulation({ customer_location, investor_location, fo
       path: `${founder.name} -> UAE -> ${customer.name}`,
       effective_tax_rate: uaeEffective,
       annual_savings: Math.max(60000, Math.round((benchmarkRevenue * (directEffectiveTax - uaeEffective)) / 100)),
-      setup_cost: 3500,
+      setup_cost: 295000,
       pros: [
         '0% Qualifying Free Zone CIT & 0% WHT in UAE',
         `Favorable ${uaeTreaty.wht_rate}% WHT profile with ${customer.name}`,
@@ -465,7 +465,7 @@ function buildDynamicHoldCoSimulation({ customer_location, investor_location, fo
       path: `${founder.name} -> ${euName} -> ${customer.name}`,
       effective_tax_rate: euEffective,
       annual_savings: Math.max(50000, Math.round((benchmarkRevenue * Math.max(3, directEffectiveTax - euEffective)) / 100)),
-      setup_cost: 4200,
+      setup_cost: 350000,
       pros: [
         `EU Parent-Subsidiary & Interest-Royalty Directive (0% intra-EU WHT)`,
         `${useIE ? '12.5% Irish trading CIT' : 'Participation exemption on dividends/capital gains'}`,

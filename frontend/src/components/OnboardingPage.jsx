@@ -66,13 +66,13 @@ const SERVICE_TYPES = [
   'Others',
 ];
 
-const CURRENCIES = ['USD', 'EUR', 'GBP', 'AED', 'SGD', 'INR', 'Others'];
+const CURRENCIES = ['INR', 'EUR', 'GBP', 'AED', 'SGD', 'Others'];
 
 const ANNUAL_VOLUMES = [
-  { id: '< $10k', label: '< $10k', desc: 'Early stage / occasional' },
-  { id: '$10k-$50k', label: '$10k – $50k', desc: 'Growing cross-border' },
-  { id: '$50k-$100k', label: '$50k – $100k', desc: 'Scaling global revenue' },
-  { id: '$100k+', label: '$100k+', desc: 'High-volume / HoldCo ready' },
+  { id: '< ₹10 Lakhs', label: '< ₹10 Lakhs', desc: 'Early stage / occasional' },
+  { id: '₹10L - ₹50 Lakhs', label: '₹10L – ₹50 Lakhs', desc: 'Growing cross-border' },
+  { id: '₹50L - ₹1 Crore', label: '₹50L – ₹1 Crore', desc: 'Scaling global revenue' },
+  { id: '₹1 Crore+', label: '₹1 Crore+', desc: 'High-volume / HoldCo ready' },
 ];
 
 const WALKTHROUGH_CHAPTERS = [
@@ -128,8 +128,8 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
         clientCountries: Array.isArray(saved.clientCountries) ? saved.clientCountries : ['USA'],
         flowDirection: saved.flowDirection || 'I receive money from abroad',
         serviceType: saved.serviceType || 'Software / SaaS',
-        primaryCurrency: saved.primaryCurrency || 'USD',
-        annualVolume: saved.annualVolume || '$10k-$50k',
+        primaryCurrency: saved.primaryCurrency && !String(saved.primaryCurrency).includes('USD') ? saved.primaryCurrency : 'INR',
+        annualVolume: saved.annualVolume && !String(saved.annualVolume).includes('$') ? saved.annualVolume : '₹10L - ₹50 Lakhs',
         panNumber: '',
         aadharNumber: '',
         gstNumber: '',
@@ -148,8 +148,8 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
         clientCountries: ['USA'],
         flowDirection: 'I receive money from abroad',
         serviceType: 'Software / SaaS',
-        primaryCurrency: 'USD',
-        annualVolume: '$10k-$50k',
+        primaryCurrency: 'INR',
+        annualVolume: '₹10L - ₹50 Lakhs',
         panNumber: '',
         aadharNumber: '',
         gstNumber: '',
@@ -1454,7 +1454,7 @@ export default function OnboardingPage({ onNavigateTab, showToast, user }) {
                     Welcome to TaxGlobe, {form.name}!
                   </h3>
                   <p className="text-xs sm:text-sm text-gray-600 max-w-lg mx-auto mb-5 sm:mb-6 leading-relaxed">
-                    Your cross-border profile for <strong>{form.serviceType || form.businessType}</strong> in <strong>{form.residenceCountry || form.country}</strong> ({form.primaryCurrency || 'USD'}, <strong>{form.annualVolume || form.monthlyBilling}</strong>) has been saved and mapped to our DTAA optimization engine.
+                    Your cross-border profile for <strong>{form.serviceType || form.businessType}</strong> in <strong>{form.residenceCountry || form.country}</strong> ({form.primaryCurrency || 'INR'}, <strong>{form.annualVolume || form.monthlyBilling}</strong>) has been saved and mapped to our DTAA optimization engine.
                   </p>
 
                   {/* Tracked Corridors Card */}

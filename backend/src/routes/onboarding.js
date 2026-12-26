@@ -120,8 +120,8 @@ router.post('/onboarding', auth, validateBody(onboardingSchema), async (req, res
       clientCountries: finalClients,
       flowDirection: finalFlow,
       serviceType: serviceType || 'Software / SaaS',
-      primaryCurrency: primaryCurrency || 'USD',
-      annualVolume: annualVolume || '$10k-$50k',
+      primaryCurrency: primaryCurrency || 'INR',
+      annualVolume: annualVolume || '₹10L - ₹50 Lakhs',
       mapped_corridors,
       panNumber: panNumber ? encryptSensitive(panNumber) : '',
       aadharNumber: aadharNumber ? encryptSensitive(aadharNumber) : '',
@@ -139,8 +139,8 @@ router.post('/onboarding', auth, validateBody(onboardingSchema), async (req, res
           clientCountries: finalClients,
           flowDirection: finalFlow,
           serviceType: serviceType || 'Software / SaaS',
-          primaryCurrency: primaryCurrency || 'USD',
-          annualVolume: annualVolume || '$10k-$50k'
+          primaryCurrency: primaryCurrency || 'INR',
+          annualVolume: annualVolume || '₹10L - ₹50 Lakhs'
         }
       });
     }

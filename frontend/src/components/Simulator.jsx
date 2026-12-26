@@ -76,7 +76,7 @@ function BookingModal({ structure, onClose, showToast }) {
               <div className="h-8 w-px bg-gray-200" />
               <div className="text-center">
                 <div className="text-xs text-gray-500">Setup Cost</div>
-                <div className="font-bold text-gray-700">${structure.setup_cost?.toLocaleString()}</div>
+                <div className="font-bold text-gray-700">{formatCurrency(structure.setup_cost ?? 0)}</div>
               </div>
             </div>
 
@@ -152,7 +152,7 @@ export default function Simulator({ showToast, setApiStatus }) {
 
   const [structures, setStructures] = useState(() => {
     try {
-      const saved = sessionStorage.getItem('taxglobe_sim_structures');
+      const saved = sessionStorage.getItem('taxglobe_sim_structures_v2');
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -162,7 +162,7 @@ export default function Simulator({ showToast, setApiStatus }) {
   const [loading, setLoading] = useState(false);
   const [ran, setRan] = useState(() => {
     try {
-      const saved = sessionStorage.getItem('taxglobe_sim_structures');
+      const saved = sessionStorage.getItem('taxglobe_sim_structures_v2');
       return saved ? JSON.parse(saved).length > 0 : false;
     } catch {
       return false;
@@ -187,7 +187,7 @@ export default function Simulator({ showToast, setApiStatus }) {
       const list = data.structures || [];
       setStructures(list);
       setRan(true);
-      sessionStorage.setItem('taxglobe_sim_structures', JSON.stringify(list));
+      sessionStorage.setItem('taxglobe_sim_structures_v2', JSON.stringify(list));
       sessionStorage.setItem('taxglobe_sim_form', JSON.stringify(form));
       trackEvent('holdco_simulation_done', {
         customer_location: form.customer_location,
@@ -301,7 +301,7 @@ export default function Simulator({ showToast, setApiStatus }) {
                           </div>
                           <div className="bg-white/60 rounded-xl p-3">
                             <div className="text-xs text-gray-500 mb-0.5">Setup Cost</div>
-                            <div className="text-lg font-bold text-gray-700">${s.setup_cost?.toLocaleString()}</div>
+                            <div className="text-lg font-bold text-gray-700">{formatCurrency(s.setup_cost ?? 0)}</div>
                           </div>
                         </div>
                         <div className="grid sm:grid-cols-2 gap-3">

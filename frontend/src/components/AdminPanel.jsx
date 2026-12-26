@@ -5,7 +5,7 @@ import {
   Trash2, RefreshCw, Search, CheckCircle2, XCircle, AlertTriangle,
   Lock, TrendingUp, Filter, Phone, Mail, ChevronRight, Shield,
   UserPlus, Plus, X, Loader2, Eye, ArrowRight, ArrowLeftRight,
-  DollarSign, Sparkles, Building2, MapPin, Settings, Calculator,
+  IndianRupee, Sparkles, Building2, MapPin, Settings, Calculator,
   Edit2, Save, PlusCircle, ArrowUpDown, StickyNote, Download,
   BarChart3, MessageSquarePlus, Star
 } from 'lucide-react';
@@ -573,7 +573,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
     { id: 'otps', label: `OTP Audits (${otpList.length})`, icon: KeyRound },
     { id: 'treaties', label: `Treaties (${treatyList.length})`, icon: Globe },
     { id: 'simulations', label: `Simulations (${simulationList.length})`, icon: Layers },
-    { id: 'services-mgmt', label: `Services & Pricing (${servicesList.length})`, icon: DollarSign },
+    { id: 'services-mgmt', label: `Services & Pricing (${servicesList.length})`, icon: IndianRupee },
     { id: 'corridors-mgmt', label: `Corridors (${corridorsList.length})`, icon: MapPin },
     { id: 'calc-rules', label: 'Calculator Rules', icon: Calculator },
   ];
@@ -1000,8 +1000,8 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                       clients.join('; '),
                       corridors.join('; '),
                       item.flowDirection || 'I receive money from abroad',
-                      item.primaryCurrency || 'USD',
-                      item.annualVolume || item.monthlyBilling || '$10k-$50k',
+                      item.primaryCurrency || 'INR',
+                      item.annualVolume || item.monthlyBilling || '₹10L - ₹50 Lakhs',
                       item.createdAt ? new Date(item.createdAt).toLocaleDateString() : ''
                     ];
                   })
@@ -1096,8 +1096,8 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                       ? item.mapped_corridors
                       : [`${resCountry} -> ${clients[0] || 'USA'}`];
                     const service = item.serviceType || item.businessType || 'Software / SaaS';
-                    const volume = item.annualVolume || item.monthlyBilling || '$10k-$50k';
-                    const currency = item.primaryCurrency || 'USD';
+                    const volume = item.annualVolume || item.monthlyBilling || '₹10L - ₹50 Lakhs';
+                    const currency = item.primaryCurrency || 'INR';
                     const flow = item.flowDirection || 'I receive money from abroad';
 
                     return (
@@ -1842,10 +1842,10 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
                       </span>
                       <div className="flex items-center gap-2">
                         <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-xs">
-                          {selectedLead.primaryCurrency || 'USD'}
+                          {selectedLead.primaryCurrency || 'INR'}
                         </span>
                         <span className="text-sm font-black text-emerald-700">
-                          {selectedLead.annualVolume || selectedLead.monthlyBilling || '$10k-$50k'}
+                          {selectedLead.annualVolume || selectedLead.monthlyBilling || '₹10L - ₹50 Lakhs'}
                         </span>
                       </div>
                     </div>
@@ -2901,7 +2901,7 @@ export default function AdminPanel({ user, onOpenAuth, showToast }) {
               </button>
               <div className="flex items-center gap-3 mb-5">
                 <div className="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
-                  <DollarSign className="w-5 h-5" />
+                  <IndianRupee className="w-5 h-5" />
                 </div>
                 <div>
                   <h3 className="text-lg font-bold text-gray-900">{editingService ? 'Edit Service' : 'Add New Service'}</h3>

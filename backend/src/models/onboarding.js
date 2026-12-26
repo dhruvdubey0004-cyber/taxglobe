@@ -14,8 +14,8 @@ const onboardingSchema = new mongoose.Schema(
         clientCountries: { type: [String], default: ['USA'] },
         flowDirection: { type: String, default: 'I receive money from abroad' },
         serviceType: { type: String, default: 'Software / SaaS' },
-        primaryCurrency: { type: String, default: 'USD' },
-        annualVolume: { type: String, default: '$10k-$50k' },
+        primaryCurrency: { type: String, default: 'INR' },
+        annualVolume: { type: String, default: '₹10L - ₹50 Lakhs' },
         mapped_corridors: { type: [String], default: ['India -> USA'] },
         userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
 
